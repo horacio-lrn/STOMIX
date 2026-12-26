@@ -1,0 +1,15 @@
+# Build output
+build/
+dist/
+cmake-build-*/
+out/
+
+# Visual Studio / IDEs
+.vs/
+*.user
+*.suo
+.idea/
+
+# Editor and OS junk
+.DS_Store
+Thumbs.db
