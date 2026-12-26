@@ -42,8 +42,11 @@ jobs:
         shell: pwsh
         run: |
           $bundle = Get-ChildItem -Path build/STOMIX_artefacts/Release/VST3 -Filter *.vst3 -Directory | Select-Object -First 1
-          & "tools/pluginval.exe" --strictness-level 5 --timeout-ms 120000 --output-dir pluginval-logs --validate "$($bundle.FullName)"
-          if ($LASTEXITCODE -ne 0) { throw "pluginval failed with exit code $LASTEXITCODE" }
+          New-Item -ItemType Directory -Force -Path pluginval-logs | Out-Null
+          & "tools/pluginval.exe" --strictness-level 5 --timeout-ms 120000 --verbose --output-dir pluginval-logs --validate "$($bundle.FullName)" 2>&1 | Tee-Object -FilePath pluginval-logs/console.txt
+          $code = $LASTEXITCODE
+          Get-ChildItem -Path pluginval-logs -Recurse -File | ForEach-Object { "===== $($_.FullName) ====="; Get-Content -Raw $_.FullName }
+          if ($code -ne 0) { throw "pluginval failed with exit code $code" }
 
       - name: Upload pluginval logs
         if: always()
