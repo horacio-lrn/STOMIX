@@ -2,7 +2,6 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-#include <cstdio>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -47,7 +46,6 @@ public:
 
         for (const auto& spec : knobSpecs)
         {
-            std::fprintf (stderr, "TRACE knob %s\n", spec.paramId); std::fflush (stderr);
             auto label = std::make_unique<juce::Label> (juce::String(), spec.label);
             label->setJustificationType (juce::Justification::centred);
             label->setColour (juce::Label::textColourId, juce::Colours::lightgrey);

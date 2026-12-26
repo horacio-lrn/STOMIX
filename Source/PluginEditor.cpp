@@ -2,7 +2,6 @@
 #include "Presets.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <iterator>
 
 namespace
@@ -24,9 +23,6 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
       processorRef (p),
       apvts (p.apvts)
 {
-    std::fprintf (stderr, "TRACE ctor 1\n"); std::fflush (stderr);
-    setSize (editorWidth, editorHeight);
-
     titleLabel.setText ("STOMIX ALPHA", juce::dontSendNotification);
     titleLabel.setFont (juce::Font (juce::FontOptions (28.0f).withStyle ("Bold")));
     titleLabel.setColour (juce::Label::textColourId, juce::Colours::white);
@@ -71,10 +67,8 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
         addAndMakeVisible (panel);
     }
 
-    std::fprintf (stderr, "TRACE ctor 2\n"); std::fflush (stderr);
     selectPanel (0);
 
-    std::fprintf (stderr, "TRACE ctor 3\n"); std::fflush (stderr);
     masterLabel.setText ("MASTER", juce::dontSendNotification);
     masterLabel.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
     addAndMakeVisible (masterLabel);
@@ -86,7 +80,6 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
     masterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         apvts, masterLevel, masterSlider);
 
-    std::fprintf (stderr, "TRACE ctor 4\n"); std::fflush (stderr);
     const auto& presets = stomix::getFactoryPresets();
     presetBox.setTextWhenNothingSelected ("Factory presets");
     for (int i = 0; i < (int) presets.size(); ++i)
@@ -107,11 +100,11 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
     loadPresetButton.onClick = [this] { openPresetChooser (false); };
     addAndMakeVisible (loadPresetButton);
 
-    std::fprintf (stderr, "TRACE ctor 5\n"); std::fflush (stderr);
     for (int slot = 0; slot < stomix::numPedals; ++slot)
         apvts.addParameterListener (stomix::orderParamId (slot), this);
 
-    std::fprintf (stderr, "TRACE ctor 6\n"); std::fflush (stderr);
+    // Size last: setSize() calls resized(), which needs every child to exist.
+    setSize (editorWidth, editorHeight);
     resized();
 }
 
@@ -134,6 +127,9 @@ void StomixAudioProcessorEditor::paint (juce::Graphics& g)
 
 void StomixAudioProcessorEditor::resized()
 {
+    if (panels[0] == nullptr)
+        return; // called before the constructor has built the panels
+
     auto area = getLocalBounds().reduced (24, 16);
 
     auto header = area.removeFromTop (48);
