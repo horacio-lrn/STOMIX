@@ -24,21 +24,34 @@ jobs:
       - name: Build VST3
         run: cmake --build build --config Release --target STOMIX_VST3 --parallel
 
-      - name: Package bundle
+      - name: Build and run state round-trip test
+        run: |
+          cmake --build build --config Release --target STOMIX_StateTest --parallel
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Locate VST3 bundle
         shell: pwsh
         run: |
           $vst3Dir = Join-Path $PWD "build/STOMIX_artefacts/Release/VST3"
-          $bundles = Get-ChildItem -Path $vst3Dir -Filter *.vst3 -Directory
-          if (-not $bundles) { throw "No .vst3 bundle found in $vst3Dir" }
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path $bundles.FullName -DestinationPath "dist/STOMIX-Alpha-windows-x64.zip" -Force
+          $bundles = @(Get-ChildItem -Path $vst3Dir -Filter *.vst3 -Directory)
+          if ($bundles.Count -ne 1) { throw "Expected exactly one .vst3 bundle in $vst3Dir, found $($bundles.Count)" }
+          "BUNDLE=$($bundles[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Upload artifact
+      # The artifact is the plugin bundle itself: no zip inside a zip.
+      - name: Upload artifact (plugin bundle)
         uses: actions/upload-artifact@v4
         with:
           name: STOMIX-Alpha-windows-x64
-          path: dist/STOMIX-Alpha-windows-x64.zip
+          path: ${{ env.BUNDLE }}
           if-no-files-found: error
+
+      # Releases get a single zip whose only top-level entry is the .vst3 bundle.
+      - name: Create release zip (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path $env:BUNDLE -DestinationPath dist/STOMIX-Alpha-windows-x64.zip -Force
 
       - name: Publish GitHub Release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')

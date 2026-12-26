@@ -189,15 +189,27 @@ void StomixAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     const auto state = apvts.copyState();
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
+
+    if (xml == nullptr)
+        return;
+
     copyXmlToBinary (*xml, destData);
 }
 
 void StomixAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
+    if (data == nullptr || sizeInBytes <= 0)
+        return;
+
     std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
 
-    if (xml != nullptr && xml->hasTagName (apvts.state.getType().toString()))
-        apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType().toString()))
+        return;
+
+    const auto restored = juce::ValueTree::fromXml (*xml);
+
+    if (restored.isValid())
+        apvts.replaceState (restored);
 }
 
 //==============================================================================

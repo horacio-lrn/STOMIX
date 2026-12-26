@@ -40,8 +40,13 @@ El bundle queda en `build/STOMIX_artefacts/Release/VST3/STOMIX Alpha.vst3`. Copi
 
 ## CI / Releases
 
-- Cada `push` a `main` y cada Pull Request compila el VST3 en `windows-2022` y sube `STOMIX-Alpha-windows-x64.zip` como artifact de GitHub Actions.
-- Un tag `vX.Y.Z` además publica una **Release** (pre-release) con ese mismo zip.
+- Cada `push` a `main` y cada Pull Request compila el VST3 en `windows-2022`, ejecuta el test de ida y vuelta de estado (`STOMIX_StateTest`) y sube el bundle como artifact de GitHub Actions llamado `STOMIX-Alpha-windows-x64`.
+- Un tag `vX.Y.Z` además publica una **Release** (pre-release) con `STOMIX-Alpha-windows-x64.zip`.
+
+### Convención de entrega (no cambiar)
+
+- Los artifacts contienen **solo el bundle `STOMIX Alpha.vst3`**, sin zip dentro. Al descargar el artifact de GitHub ya obtienes el zip de Actions y dentro está el plugin, sin carpetas duplicadas.
+- El zip de la Release contiene **un único nivel**: `STOMIX Alpha.vst3/`. Se descomprime directamente en `C:\Program Files\Common Files\VST3\`.
 
 ## Notas de la Alpha
 

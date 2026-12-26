@@ -57,3 +57,32 @@ target_link_libraries(STOMIX PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags
 )
+
+# Headless state round-trip test (run with: ctest -C Release)
+enable_testing()
+
+add_executable(STOMIX_StateTest
+    Tests/StateRoundTrip.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/Presets.cpp
+)
+
+target_include_directories(STOMIX_StateTest PRIVATE Source)
+
+target_compile_definitions(STOMIX_StateTest PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0
+)
+
+target_link_libraries(STOMIX_StateTest PRIVATE
+    juce::juce_audio_basics
+    juce::juce_audio_processors
+    juce::juce_audio_utils
+    juce::juce_gui_basics
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags
+)
+
+add_test(NAME StomixStateRoundTrip COMMAND STOMIX_StateTest)
