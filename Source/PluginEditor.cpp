@@ -26,7 +26,7 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
     setSize (editorWidth, editorHeight);
 
     titleLabel.setText ("STOMIX ALPHA", juce::dontSendNotification);
-    titleLabel.setFont (juce::Font (28.0f, juce::Font::bold));
+    titleLabel.setFont (juce::Font (juce::FontOptions (28.0f).withStyle ("Bold")));
     titleLabel.setColour (juce::Label::textColourId, juce::Colours::white);
     addAndMakeVisible (titleLabel);
 
@@ -220,13 +220,13 @@ void StomixAudioProcessorEditor::openPresetChooser (bool saving)
         startDir,
         "*.stomix");
 
-    const auto flags = saving
+    const auto chooserFlags = saving
         ? juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting
         : juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
 
     juce::Component::SafePointer<StomixAudioProcessorEditor> safeThis (this);
 
-    fileChooser->launchAsync (flags, [safeThis, saving] (const juce::FileChooser& chooser)
+    fileChooser->launchAsync (chooserFlags, [safeThis, saving] (const juce::FileChooser& chooser)
     {
         const auto file = chooser.getResult();
 

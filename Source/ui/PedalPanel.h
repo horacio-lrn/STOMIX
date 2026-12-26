@@ -102,7 +102,7 @@ public:
         }
 
         g.setColour (juce::Colours::white);
-        g.setFont (juce::Font (15.0f, juce::Font::bold));
+        g.setFont (juce::Font (juce::FontOptions (15.0f).withStyle ("Bold")));
         g.drawText (title, headerArea, juce::Justification::centred, true);
     }
 
