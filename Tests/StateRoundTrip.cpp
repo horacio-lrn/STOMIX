@@ -131,6 +131,15 @@ int main()
         file.deleteFile();
     }
 
+    // 7. Editor can be created and destroyed (what a host does when the plugin is opened).
+    {
+        std::printf ("editor: creating\n"); std::fflush (stdout);
+        auto* editor = processor.createEditor();
+        check (editor != nullptr, "editor is created");
+        delete editor;
+        check (true, "editor is destroyed");
+    }
+
     std::printf ("\n%s (%d failure(s))\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
     return failures == 0 ? 0 : 1;
 }
