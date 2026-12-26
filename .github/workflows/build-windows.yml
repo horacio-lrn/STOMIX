@@ -29,6 +29,30 @@ jobs:
           cmake --build build --config Release --target STOMIX_StateTest --parallel
           ctest --test-dir build -C Release --output-on-failure
 
+      - name: Download pluginval (host-style VST3 validator)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force -Path tools | Out-Null
+          gh release download --repo Tracktion/pluginval --pattern "pluginval_Windows.zip" --dir tools
+          Expand-Archive -Path tools/pluginval_Windows.zip -DestinationPath tools -Force
+
+      - name: Validate plugin with pluginval (strictness 5)
+        shell: pwsh
+        run: |
+          $bundle = Get-ChildItem -Path build/STOMIX_artefacts/Release/VST3 -Filter *.vst3 -Directory | Select-Object -First 1
+          & "tools/pluginval.exe" --strictness-level 5 --timeout-ms 120000 --output-dir pluginval-logs --validate "$($bundle.FullName)"
+          if ($LASTEXITCODE -ne 0) { throw "pluginval failed with exit code $LASTEXITCODE" }
+
+      - name: Upload pluginval logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pluginval-logs
+          path: pluginval-logs
+          if-no-files-found: ignore
+
       - name: Locate VST3 bundle
         shell: pwsh
         run: |
