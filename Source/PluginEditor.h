@@ -9,6 +9,7 @@
 #include "PluginProcessor.h"
 #include "ui/PedalPanel.h"
 #include "ui/StompLookAndFeel.h"
+#include "ui/Textures.h"
 
 using stomix::ui::PedalPanel;
 
@@ -40,11 +41,15 @@ private:
     // Declared first so it is destroyed last, after every component that uses it.
     stomix::ui::StompLookAndFeel lookAndFeel;
 
+    juce::Image boardTexture;
+    juce::Image plateTexture;
+
     std::array<std::unique_ptr<PedalPanel>, stomix::numPedals> panels;
     int selectedPedal = 0;
 
     juce::Rectangle<int> headerArea;
     juce::Rectangle<int> boardArea;
+    juce::Rectangle<int> footerArea;
 
     juce::Label masterLabel;
     juce::Slider masterSlider;

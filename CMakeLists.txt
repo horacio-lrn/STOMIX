@@ -86,3 +86,9 @@ target_link_libraries(STOMIX_StateTest PRIVATE
 )
 
 add_test(NAME StomixStateRoundTrip COMMAND STOMIX_StateTest)
+
+# Source files are UTF-8; without /utf-8 MSVC reads them as the local code page.
+if (MSVC)
+    target_compile_options(STOMIX PRIVATE /utf-8)
+    target_compile_options(STOMIX_StateTest PRIVATE /utf-8)
+endif()

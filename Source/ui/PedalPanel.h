@@ -7,7 +7,10 @@
 #include <vector>
 
 #include "../Parameters.h"
+#include "PedalComponents.h"
+#include "PedalTheme.h"
 #include "StompLookAndFeel.h"
+#include "Textures.h"
 
 namespace stomix::ui
 {
@@ -17,79 +20,18 @@ namespace stomix::ui
         return juce::String (juce::roundToInt (normalised * 100.0)) + "%";
     }
 
-    /**
-        Footswitch: an LED on top, an ON/BYPASS legend and a chrome disc.
-        It is a toggle bound to the pedal's enable parameter.
-    */
-    class FootSwitch final : public juce::ToggleButton
+    /** A knob that repaints on hover, so the halo follows the mouse. */
+    class HoverKnob final : public juce::Slider
     {
     public:
-        FootSwitch()
-        {
-            setClickingTogglesState (true);
-        }
-
-        std::function<void()> onPressed;
-
-        void mouseDown (const juce::MouseEvent& event) override
-        {
-            if (onPressed)
-                onPressed();
-
-            juce::ToggleButton::mouseDown (event);
-        }
-
-        void paintButton (juce::Graphics& g, bool, bool isDown) override
-        {
-            auto area = getLocalBounds().toFloat().reduced (2.0f);
-            const bool on = getToggleState();
-
-            // LED
-            auto ledRow = area.removeFromTop (area.getHeight() * 0.24f);
-            const float ledD = juce::jmin (ledRow.getHeight() * 0.7f, ledRow.getWidth() * 0.5f);
-            const auto led = juce::Rectangle<float> (ledD, ledD).withCentre (ledRow.getCentre());
-
-            if (on)
-            {
-                g.setColour (colours::ledOn.withAlpha (0.3f));
-                g.fillEllipse (led.expanded (led.getWidth() * 0.45f));
-            }
-
-            g.setColour (on ? colours::ledOn : colours::ledOff);
-            g.fillEllipse (led);
-            g.setColour (juce::Colours::black.withAlpha (0.5f));
-            g.drawEllipse (led, led.getWidth() * 0.08f);
-
-            // Legend
-            auto legend = area.removeFromTop (area.getHeight() * 0.22f);
-            g.setColour (colours::silkscreen.withAlpha (on ? 0.95f : 0.55f));
-            g.setFont (juce::Font (juce::FontOptions (legend.getHeight() * 0.7f).withStyle ("Bold")));
-            g.drawText (on ? "ON" : "BYPASS", legend, juce::Justification::centred, false);
-
-            // Disc
-            const float d = juce::jmin (area.getWidth(), area.getHeight()) * 0.92f;
-            const auto disc = juce::Rectangle<float> (d, d).withCentre (area.getCentre());
-
-            juce::ColourGradient cap (colours::chrome.brighter (0.3f), disc.getX(), disc.getY(),
-                                      colours::ink, disc.getRight(), disc.getBottom(), true);
-            g.setGradientFill (cap);
-            g.fillEllipse (disc);
-
-            g.setColour (colours::ink);
-            g.drawEllipse (disc, d * 0.05f);
-
-            if (isDown)
-            {
-                g.setColour (colours::ink.withAlpha (0.3f));
-                g.fillEllipse (disc.reduced (d * 0.1f));
-            }
-        }
+        void mouseEnter (const juce::MouseEvent& e) override { repaint(); juce::Slider::mouseEnter (e); }
+        void mouseExit  (const juce::MouseEvent& e) override { repaint(); juce::Slider::mouseExit (e); }
     };
 
     /**
-        One pedal: a coloured enclosure with an LCD readout, the knobs with their
-        percentage values, a footswitch and chain-move buttons.
-        Clicking the enclosure or any knob selects the pedal.
+        One physical stompbox: a painted enclosure with its own colour and texture,
+        a name plate, an LCD readout, knobs with percentage values, an LED and a footswitch.
+        Each pedal uses its own knob layout, so the four units do not look alike.
     */
     class PedalPanel final : public juce::Component
     {
@@ -98,15 +40,20 @@ namespace stomix::ui
         {
             const char* paramId;
             const char* label;
+            juce::Point<float> position;   // centre, as a fraction of the pedal's width and height
         };
 
+        /** Optional detail line for the LCD, for example "375 ms". Empty string means none. */
+        using DetailFn = std::function<juce::String (int knobIndex, double normalisedValue)>;
+
         PedalPanel (juce::AudioProcessorValueTreeState& state,
-                    juce::String displayName,
-                    juce::Colour enclosureColour,
+                    PedalTheme pedalTheme,
                     const char* enabledParamId,
-                    const std::vector<KnobSpec>& knobSpecs)
-            : title (std::move (displayName)),
-              enclosure (enclosureColour)
+                    const std::vector<KnobSpec>& knobSpecs,
+                    DetailFn detail = nullptr)
+            : theme (std::move (pedalTheme)),
+              detailFor (std::move (detail)),
+              surface (makeSurface (theme))
         {
             moveLeft.setButtonText ("<");
             moveRight.setButtonText (">");
@@ -120,26 +67,42 @@ namespace stomix::ui
             footAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
                 state, enabledParamId, footSwitch);
 
-            const auto accent = enclosure.brighter (0.45f);
+            led.setLitColour (theme.ledOn);
+            led.setStateSource ([this] { return footSwitch.getToggleState(); });
+            addAndMakeVisible (led);
+
+            lcd.setTextColour (theme.lcdText);
+            lcd.title = [this]
+            {
+                return activeKnob >= 0 && activeKnob < (int) knobNames.size()
+                           ? knobNames[activeKnob] : juce::String();
+            };
+            lcd.value = [this]
+            {
+                return activeKnob >= 0 && activeKnob < (int) knobs.size()
+                           ? percentText (knobs[(size_t) activeKnob]->getValue()) : juce::String();
+            };
+            lcd.detail = [this]
+            {
+                if (! detailFor || activeKnob < 0 || activeKnob >= (int) knobs.size())
+                    return juce::String();
+                return detailFor (activeKnob, knobs[(size_t) activeKnob]->getValue());
+            };
+            addAndMakeVisible (lcd);
 
             for (const auto& spec : knobSpecs)
             {
                 const int index = (int) knobs.size();
                 knobNames.add (juce::String (spec.label));
+                positions.push_back (spec.position);
 
-                auto label = std::make_unique<juce::Label> (juce::String(), spec.label);
-                label->setJustificationType (juce::Justification::centred);
-                label->setColour (juce::Label::textColourId, colours::silkscreen);
-                label->setInterceptsMouseClicks (false, false);
-                addAndMakeVisible (*label);
-
-                auto knob = std::make_unique<juce::Slider>();
+                auto knob = std::make_unique<HoverKnob>();
                 knob->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
                 knob->setRotaryParameters (juce::MathConstants<float>::pi * 1.25f,
                                            juce::MathConstants<float>::pi * 2.75f, true);
-                knob->setColour (juce::Slider::rotarySliderFillColourId, accent);
-                knob->setColour (juce::Slider::rotarySliderOutlineColourId, colours::ink);
-                knob->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 16);
+                knob->setColour (juce::Slider::rotarySliderFillColourId, theme.accent);
+                knob->setColour (knobCapColourId, theme.capColour);
+                knob->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 50, 14);
                 knob->textFromValueFunction = [] (double value) { return percentText (value); };
                 knob->valueFromTextFunction = [] (const juce::String& text)
                 {
@@ -155,12 +118,11 @@ namespace stomix::ui
                 attachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
                     state, spec.paramId, *knob));
 
-                labels.push_back (std::move (label));
                 knobs.push_back (std::move (knob));
             }
         }
 
-        /** Called when the pedal is clicked or one of its knobs is touched. */
+        /** Called when the pedal is clicked or one of its controls is touched. */
         std::function<void()> onSelected;
 
         /** Called with -1 (move left in the chain) or +1 (move right). */
@@ -177,117 +139,158 @@ namespace stomix::ui
 
         bool isSelected() const noexcept { return selected; }
 
+        /** Redraws the parts that change while playing: LCD, LED and body state. */
+        void refresh()
+        {
+            repaint();
+            led.repaint();
+            lcd.repaint();
+        }
+
         void paint (juce::Graphics& g) override
         {
-            const auto body = getLocalBounds().toFloat().reduced (3.0f);
-            const float corner = juce::jmin (body.getWidth(), body.getHeight()) * 0.06f;
+            const auto bounds = getLocalBounds().toFloat();
+            const auto body = bounds.reduced (4.0f);
+            const float minSide = juce::jmin (body.getWidth(), body.getHeight());
+            const float corner = minSide * 0.07f;
             const bool on = footSwitch.getToggleState();
 
-            // Enclosure
-            juce::ColourGradient shell (enclosure.brighter (0.2f), body.getX(), body.getY(),
-                                        enclosure.darker (0.6f), body.getX(), body.getBottom(), false);
+            // Shadow beneath the unit.
+            juce::DropShadow (juce::Colours::black.withAlpha (0.6f), juce::roundToInt (minSide * 0.05f),
+                              juce::Point<int> (0, juce::roundToInt (minSide * 0.03f)))
+                .drawForRectangle (g, getLocalBounds().reduced (4));
+
+            // Enclosure colour.
+            juce::ColourGradient shell (theme.shellTop, body.getX(), body.getY(),
+                                        theme.shellBottom, body.getX(), body.getBottom(), false);
             g.setGradientFill (shell);
             g.fillRoundedRectangle (body, corner);
 
+            // Surface texture over the colour.
+            g.setTiledImageFill (surface, 0, 0, 0.55f);
+            g.fillRoundedRectangle (body, corner);
+
+            // Top light and lower shade give the enclosure its edge.
+            g.setColour (juce::Colours::white.withAlpha (0.16f));
+            g.drawHorizontalLine ((int) body.getY() + 3, body.getX() + corner, body.getRight() - corner);
+            g.setColour (juce::Colours::black.withAlpha (0.25f));
+            g.fillRoundedRectangle (body.withY (body.getBottom() - minSide * 0.05f).withHeight (minSide * 0.05f),
+                                    corner * 0.5f);
+
+            // Metal border.
+            const auto frame = bounds.reduced (3.0f);
+            juce::ColourGradient rim (colours::chrome.brighter (0.4f), frame.getX(), frame.getY(),
+                                      colours::chrome.darker (0.5f), frame.getRight(), frame.getBottom(), false);
+            g.setGradientFill (rim);
+            g.drawRoundedRectangle (frame, corner, minSide * 0.012f);
+
+            // Corner screws with a slotted head.
+            const float screw = minSide * 0.034f;
+            const float inset = corner * 0.62f;
+            const juce::Point<float> corners[] {
+                { frame.getX() + inset,     frame.getY() + inset },
+                { frame.getRight() - inset, frame.getY() + inset },
+                { frame.getX() + inset,     frame.getBottom() - inset },
+                { frame.getRight() - inset, frame.getBottom() - inset } };
+            for (auto p : corners)
+            {
+                g.setColour (juce::Colours::black.withAlpha (0.4f));
+                g.fillEllipse (juce::Rectangle<float> (screw, screw).withCentre (p).translated (0.8f, 1.0f));
+                juce::ColourGradient head (colours::chrome.brighter (0.5f), p.x - screw * 0.5f, p.y - screw * 0.5f,
+                                           colours::chrome.darker (0.4f), p.x + screw * 0.5f, p.y + screw * 0.5f, true);
+                g.setGradientFill (head);
+                g.fillEllipse (juce::Rectangle<float> (screw, screw).withCentre (p));
+                g.setColour (colours::ink.withAlpha (0.8f));
+                g.drawLine (p.x - screw * 0.3f, p.y, p.x + screw * 0.3f, p.y, screw * 0.12f);
+            }
+
+            // Name plate.
+            g.setColour (colours::ink.withAlpha (0.28f));
+            g.fillRoundedRectangle (headerArea.toFloat(), headerArea.getHeight() * 0.25f);
+            g.setColour (theme.legend);
+            g.setFont (juce::Font (juce::FontOptions (headerArea.getHeight() * 0.58f).withStyle ("Bold")));
+            g.drawText (theme.name, headerArea, juce::Justification::centred, true);
+
+            // Knob legends sit above each knob.
+            g.setColour (theme.legend.withAlpha (0.92f));
+            g.setFont (juce::Font (juce::FontOptions (getHeight() * 0.042f).withStyle ("Bold")));
+            for (size_t i = 0; i < knobLabelAreas.size(); ++i)
+                g.drawText (knobNames[(int) i], knobLabelAreas[i], juce::Justification::centred, false);
+
+            // Footswitch legend beside the LED.
+            g.setColour (theme.legend.withAlpha (on ? 0.95f : 0.6f));
+            g.setFont (juce::Font (juce::FontOptions (getHeight() * 0.036f).withStyle ("Bold")));
+            g.drawText (on ? "ON" : "BYPASS", ledLegendArea, juce::Justification::centredLeft, false);
+
+            // Bypassed units are dimmed, so the on/off state reads at a glance.
             if (! on)
             {
-                g.setColour (juce::Colours::black.withAlpha (0.45f));
+                g.setColour (juce::Colours::black.withAlpha (0.38f));
                 g.fillRoundedRectangle (body, corner);
-            }
-
-            g.setColour (colours::ink.withAlpha (0.8f));
-            g.drawRoundedRectangle (body, corner, 2.0f);
-
-            // Corner screws
-            const float screw = juce::jmin (body.getWidth(), body.getHeight()) * 0.035f;
-            g.setColour (colours::chrome.withAlpha (0.75f));
-            for (auto p : { juce::Point<float> (body.getX() + corner * 0.7f, body.getY() + corner * 0.7f),
-                            juce::Point<float> (body.getRight() - corner * 0.7f, body.getY() + corner * 0.7f),
-                            juce::Point<float> (body.getX() + corner * 0.7f, body.getBottom() - corner * 0.7f),
-                            juce::Point<float> (body.getRight() - corner * 0.7f, body.getBottom() - corner * 0.7f) })
-            {
-                g.fillEllipse (juce::Rectangle<float> (screw, screw).withCentre (p));
-            }
-
-            // Title
-            g.setColour (colours::silkscreen);
-            g.setFont (juce::Font (juce::FontOptions (headerArea.getHeight() * 0.62f).withStyle ("Bold")));
-            g.drawText (title, headerArea, juce::Justification::centred, true);
-
-            // LCD: the touched knob's name and value.
-            g.setColour (colours::lcdGlass);
-            g.fillRoundedRectangle (lcdArea.toFloat(), 5.0f);
-            g.setColour (colours::ink);
-            g.drawRoundedRectangle (lcdArea.toFloat(), 5.0f, 1.5f);
-
-            if (! knobs.empty() && activeKnob >= 0 && activeKnob < (int) knobs.size())
-            {
-                auto active = lcdArea.reduced (lcdArea.getWidth() / 16, lcdArea.getHeight() / 8);
-                const auto nameArea = active.removeFromTop (juce::roundToInt ((float) active.getHeight() * 0.36f));
-                const auto valueArea = active;
-
-                g.setColour (colours::lcdText.withAlpha (0.75f));
-                g.setFont (juce::Font (juce::FontOptions (nameArea.getHeight() * 0.9f).withStyle ("Bold")));
-                g.drawText (knobNames[activeKnob], nameArea, juce::Justification::centredLeft, true);
-
-                g.setColour (colours::lcdText);
-                g.setFont (juce::Font (juce::FontOptions (valueArea.getHeight() * 0.95f).withStyle ("Bold")));
-                g.drawText (percentText (knobs[(size_t) activeKnob]->getValue()), valueArea,
-                            juce::Justification::centredRight, true);
             }
 
             if (selected)
             {
                 g.setColour (juce::Colours::white.withAlpha (0.9f));
-                g.drawRoundedRectangle (body.expanded (2.0f), corner + 2.0f, 2.5f);
+                g.drawRoundedRectangle (bounds.reduced (1.5f), corner + 1.5f, 2.5f);
             }
         }
 
         void resized() override
         {
-            const float minSide = (float) juce::jmin (getWidth(), getHeight());
-            auto area = getLocalBounds().reduced (juce::roundToInt (minSide * 0.045f));
+            const float w = (float) getWidth();
+            const float h = (float) getHeight();
 
-            const int headerH = juce::roundToInt ((float) area.getHeight() * 0.09f);
-            headerArea = area.removeFromTop (headerH);
+            headerArea = juce::Rectangle<int> (juce::roundToInt (w * 0.13f), juce::roundToInt (h * 0.035f),
+                                               juce::roundToInt (w * 0.74f), juce::roundToInt (h * 0.075f));
 
-            const int arrowW = juce::jmax (18, headerH);
-            moveLeft.setBounds (headerArea.removeFromLeft (arrowW).reduced (1));
-            moveRight.setBounds (headerArea.removeFromRight (arrowW).reduced (1));
+            const int arrow = juce::roundToInt (h * 0.075f);
+            moveLeft.setBounds (juce::roundToInt (w * 0.035f), headerArea.getY(), arrow, arrow);
+            moveRight.setBounds (juce::roundToInt (w * 0.965f) - arrow, headerArea.getY(), arrow, arrow);
 
-            area.removeFromTop (juce::roundToInt ((float) area.getHeight() * 0.02f));
+            lcd.setBounds (juce::roundToInt (w * 0.11f), juce::roundToInt (h * 0.13f),
+                           juce::roundToInt (w * 0.78f), juce::roundToInt (h * 0.085f));
 
-            lcdArea = area.removeFromTop (juce::roundToInt ((float) area.getHeight() * 0.15f))
-                          .reduced (juce::roundToInt ((float) area.getWidth() * 0.04f), 0);
+            // Knobs sit at their own positions, so each pedal has its own layout.
+            const float d = juce::jmin (w * 0.30f, h * 0.14f);
+            const float textW = w * 0.38f;
+            const float textH = h * 0.05f;
+            const float labelH = h * 0.05f;
 
-            area.removeFromTop (juce::roundToInt ((float) area.getHeight() * 0.03f));
-
-            // Footswitch area at the bottom.
-            footArea = area.removeFromBottom (juce::roundToInt ((float) area.getHeight() * 0.34f));
-            const int footD = juce::jmin (footArea.getWidth(), footArea.getHeight());
-            footSwitch.setBounds (juce::Rectangle<int> (footD, footD).withCentre (footArea.getCentre()));
-
-            // Knobs: two per row; a lone last knob is centred.
-            const int n = (int) knobs.size();
-            const int rows = juce::jmax (1, (n + 1) / 2);
-            const int cellW = area.getWidth() / 2;
-            const int cellH = area.getHeight() / rows;
-
-            for (int i = 0; i < n; ++i)
+            knobLabelAreas.clear();
+            for (size_t i = 0; i < knobs.size(); ++i)
             {
-                const int row = i / 2;
-                const int col = i % 2;
-                const bool lone = (n % 2 == 1) && (i == n - 1);
-                const int x = lone ? area.getX() + cellW / 2 : area.getX() + col * cellW;
+                const float cx = positions[i].x * w;
+                const float cy = positions[i].y * h;
 
-                auto cell = juce::Rectangle<int> (x, area.getY() + row * cellH, cellW, cellH).reduced (2);
+                knobs[i]->setBounds (juce::Rectangle<int> (juce::roundToInt (cx - textW * 0.5f),
+                                                           juce::roundToInt (cy - d * 0.5f),
+                                                           juce::roundToInt (textW),
+                                                           juce::roundToInt (d + textH)));
+                knobs[i]->setTextBoxStyle (juce::Slider::TextBoxBelow, false,
+                                           juce::roundToInt (textW), juce::roundToInt (textH));
 
-                labels[(size_t) i]->setBounds (cell.removeFromTop (juce::roundToInt ((float) cell.getHeight() * 0.18f)));
-                knobs[(size_t) i]->setBounds (cell);
-                knobs[(size_t) i]->setTextBoxStyle (juce::Slider::TextBoxBelow, false,
-                                                    juce::jmax (40, cell.getWidth() - 4),
-                                                    juce::jmax (14, juce::roundToInt ((float) cell.getHeight() * 0.2f)));
+                knobLabelAreas.push_back (juce::Rectangle<int> (juce::roundToInt (cx - textW * 0.5f),
+                                                                juce::roundToInt (cy - d * 0.5f - labelH),
+                                                                juce::roundToInt (textW),
+                                                                juce::roundToInt (labelH)));
             }
+
+            // Footswitch and LED at the bottom of the unit.
+            const float footD = juce::jmin (w * 0.36f, h * 0.15f);
+            const auto footCentre = juce::Point<float> (w * 0.5f, h * 0.885f);
+            footSwitch.setBounds (juce::Rectangle<int> (juce::roundToInt (footD), juce::roundToInt (footD))
+                                      .withCentre (juce::Point<int> (juce::roundToInt (footCentre.x),
+                                                                     juce::roundToInt (footCentre.y))));
+
+            const float ledD = h * 0.05f;
+            const float ledY = h * 0.775f;
+            led.setBounds (juce::Rectangle<int> (juce::roundToInt (ledD), juce::roundToInt (ledD))
+                               .withCentre (juce::Point<int> (juce::roundToInt (w * 0.5f), juce::roundToInt (ledY))));
+            ledLegendArea = juce::Rectangle<int> (juce::roundToInt (w * 0.5f + ledD * 0.9f),
+                                                  juce::roundToInt (ledY - ledD * 0.5f),
+                                                  juce::roundToInt (w * 0.4f),
+                                                  juce::roundToInt (ledD));
         }
 
         void mouseDown (const juce::MouseEvent&) override
@@ -297,22 +300,40 @@ namespace stomix::ui
         }
 
     private:
-        juce::String title;
-        juce::Colour enclosure;
+        static juce::Image makeSurface (const PedalTheme& t)
+        {
+            switch (t.texture)
+            {
+                case TextureStyle::Worn:      return textures::speckle (256, t.seed, 1.4f);
+                case TextureStyle::Technical: return textures::technical (256, t.seed);
+                case TextureStyle::Circuit:   return textures::circuit (256, t.seed);
+                case TextureStyle::Brushed:   return textures::brushed (256, t.seed);
+            }
+
+            return textures::speckle (256, t.seed);
+        }
+
+        PedalTheme theme;
+        DetailFn detailFor;
+        juce::Image surface;
+
         bool selected = false;
         int activeKnob = 0;
 
         juce::Rectangle<int> headerArea;
-        juce::Rectangle<int> lcdArea;
-        juce::Rectangle<int> footArea;
+        juce::Rectangle<int> ledLegendArea;
+        std::vector<juce::Rectangle<int>> knobLabelAreas;
+
+        juce::StringArray knobNames;
+        std::vector<juce::Point<float>> positions;
 
         juce::TextButton moveLeft;
         juce::TextButton moveRight;
         FootSwitch footSwitch;
+        PedalLed led;
+        PedalLcd lcd;
 
-        juce::StringArray knobNames;
-        std::vector<std::unique_ptr<juce::Label>> labels;
-        std::vector<std::unique_ptr<juce::Slider>> knobs;
+        std::vector<std::unique_ptr<HoverKnob>> knobs;
 
         // Attachments are declared after the components they reference so they are destroyed first.
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> footAttachment;
