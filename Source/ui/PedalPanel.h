@@ -222,8 +222,8 @@ namespace stomix::ui
 
             if (! knobs.empty() && activeKnob >= 0 && activeKnob < (int) knobs.size())
             {
-                const auto active = lcdArea.reduced (lcdArea.getWidth() / 16, lcdArea.getHeight() / 8);
-                const auto nameArea = active.removeFromTop (active.getHeight() * 0.36f);
+                auto active = lcdArea.reduced (lcdArea.getWidth() / 16, lcdArea.getHeight() / 8);
+                const auto nameArea = active.removeFromTop (juce::roundToInt ((float) active.getHeight() * 0.36f));
                 const auto valueArea = active;
 
                 g.setColour (colours::lcdText.withAlpha (0.75f));
