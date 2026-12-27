@@ -43,7 +43,17 @@ namespace stomix::ui
         /** Scrolls horizontally so that the pedal is fully visible. */
         void revealPedal (const PedalPanel& panel)
         {
-            viewport.scrollToEnsureRectangleIsVisible (panel.getBounds());
+            const auto r = panel.getBounds();          // in strip coordinates
+            const int visibleWidth = viewport.getMaximumVisibleWidth();
+            const int currentX = viewport.getViewPositionX();
+
+            int newX = currentX;
+            if (r.getX() < currentX)
+                newX = r.getX() - padding;
+            else if (r.getRight() > currentX + visibleWidth)
+                newX = r.getRight() + padding - visibleWidth;
+
+            viewport.setViewPosition (juce::jmax (0, newX), viewport.getViewPositionY());
         }
 
         void resized() override
