@@ -8,6 +8,12 @@ namespace stomix
     inline constexpr int numPedals = 12;
 
     /**
+        Layout of the PEDALBOARD tab, row by row (3 rows x 4 columns), as indices into
+        effectTable(). This is only the display position. The signal order is the chain order.
+    */
+    inline constexpr int boardOrder[numPedals] = { 0, 4, 5, 6, 1, 7, 8, 9, 2, 3, 10, 11 };
+
+    /**
         Effect identities. The value is also the index into effectTable(), and the
         first four keep their Alpha 0.1 positions so their saved states still load.
     */

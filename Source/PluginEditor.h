@@ -3,16 +3,13 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
-#include <array>
 #include <memory>
 
 #include "PluginProcessor.h"
-#include "ui/PedalPanel.h"
+#include "ui/PedalEditorView.h"
 #include "ui/PedalboardView.h"
 #include "ui/StompLookAndFeel.h"
 #include "ui/Textures.h"
-
-using stomix::ui::PedalPanel;
 
 class StomixAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          private juce::AudioProcessorValueTreeState::Listener,
@@ -31,7 +28,12 @@ private:
     void handleAsyncUpdate() override;
     void timerCallback() override;
 
-    void selectPanel (int effectIndex);
+    /** Shows the EDITOR tab on one effect. Called when a pedal body is clicked. */
+    void openEditor (int effect);
+
+    /** 0 = PEDALBOARD, 1 = EDITOR. Changes only visibility, never any parameter. */
+    void showTab (int tab);
+
     void movePedal (int effectIndex, int direction);
     void setOrderParameter (int slot, int value);
     void openPresetChooser (bool saving);
@@ -39,19 +41,23 @@ private:
     StomixAudioProcessor& processorRef;
     juce::AudioProcessorValueTreeState& apvts;
 
-    // Destruction runs bottom to top. The look and feel goes last; the board goes after the
-    // panels, so every panel is removed from its parent while that parent still exists.
+    // Destruction runs bottom to top: the views (and the pedals they own) go before the look
+    // and feel, which must outlive every component that uses it.
     stomix::ui::StompLookAndFeel lookAndFeel;
 
     juce::Image boardTexture;
     juce::Image plateTexture;
 
     stomix::ui::PedalboardView pedalboard;
-    std::array<std::unique_ptr<PedalPanel>, stomix::numPedals> panels;
-    int selectedEffect = 0;
+    stomix::ui::PedalEditorView editorView;
+
+    juce::TextButton pedalboardTab;
+    juce::TextButton editorTab;
+    int currentTab = 0;
 
     juce::Rectangle<int> headerArea;
-    juce::Rectangle<int> boardArea;
+    juce::Rectangle<int> tabArea;
+    juce::Rectangle<int> contentArea;
     juce::Rectangle<int> footerArea;
 
     juce::Label masterLabel;

@@ -558,6 +558,27 @@ int main()
         processor.applyFactoryPreset (0);
     }
 
+    // 22. The PEDALBOARD grid is a 3 x 4 layout that uses every effect exactly once,
+    //     with the brief's order for the first row and the last tile.
+    {
+        bool isPermutation = true;
+        juce::Array<int> seen;
+        for (int cell = 0; cell < stomix::numPedals; ++cell)
+        {
+            const int e = stomix::boardOrder[cell];
+            if (e < 0 || e >= stomix::numPedals || seen.contains (e))
+                isPermutation = false;
+            seen.add (e);
+        }
+
+        check (isPermutation, "grid layout uses each effect exactly once");
+        check (stomix::boardOrder[0] == (int) stomix::EffectType::Overdrive
+               && stomix::boardOrder[1] == (int) stomix::EffectType::Distortion
+               && stomix::boardOrder[3] == (int) stomix::EffectType::Compressor
+               && stomix::boardOrder[11] == (int) stomix::EffectType::TapeSaturation,
+               "grid order matches the brief (first row and last tile)");
+    }
+
     std::printf ("\n%s (%d failure(s))\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

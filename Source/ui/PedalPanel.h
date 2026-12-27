@@ -65,7 +65,7 @@ namespace stomix::ui
             addAndMakeVisible (moveLeft);
             addAndMakeVisible (moveRight);
 
-            footSwitch.onPressed = [this] { if (onSelected) onSelected(); };
+            // The footswitch only toggles bypass. It does not select the pedal.
             addAndMakeVisible (footSwitch);
             footAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
                 state, enabledParamId, footSwitch);
