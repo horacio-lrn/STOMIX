@@ -370,6 +370,7 @@ int main()
     {
         const double sr = 48000.0;
         processor.prepareToPlay (sr, 512);
+        setParam (processor, masterLevel, 0.71f);   // default master (about 0 dB), not the 100% of test 10
 
         bool allOk = true;
         for (int effect = 4; effect < stomix::numPedals; ++effect)

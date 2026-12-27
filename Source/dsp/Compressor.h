@@ -64,13 +64,27 @@ namespace stomix::dsp
                 const float gainDb = staticGainDb (envDb, p.thresholdDb, ratio) + p.makeupDb;
                 const float g = std::pow (10.0f, gainDb / 20.0f);
 
-                left[i] = juce::jlimit (-2.0f, 2.0f, l * g);
+                left[i] = softLimit (l * g);
                 if (right != nullptr)
-                    right[i] = juce::jlimit (-2.0f, 2.0f, r * g);
+                    right[i] = softLimit (r * g);
             }
         }
 
     private:
+        /**
+            Identity below full scale. Above it the signal bends smoothly towards +/-2,
+            so heavy makeup gain rounds off instead of hard-clipping.
+        */
+        static float softLimit (float x) noexcept
+        {
+            const float a = std::abs (x);
+            if (a <= 1.0f)
+                return x;
+
+            const float y = 1.0f + std::tanh (a - 1.0f);
+            return x < 0.0f ? -y : y;
+        }
+
         /** Static curve in dB with a 6 dB soft knee. Returns a value <= 0. */
         static float staticGainDb (float x, float threshold, float ratio) noexcept
         {
