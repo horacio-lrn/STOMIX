@@ -10,6 +10,7 @@
 #include "Effects.h"
 #include "Mapping.h"
 #include "Parameters.h"
+#include "Presets.h"
 #include "PluginProcessor.h"
 
 namespace
