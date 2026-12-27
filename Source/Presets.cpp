@@ -67,6 +67,58 @@ namespace stomix
                     { reverbMix,     0.45f },
                 }
             },
+            {
+                "Dirty Stack",
+                {
+                    { overdriveEnabled, 1.0f },
+                    { overdriveDrive,   0.35f },
+                    { overdriveLevel,   0.7f },
+
+                    { "ds_enabled", 1.0f },
+                    { "ds_drive",   0.6f },
+                    { "ds_tone",    0.45f },
+                    { "ds_level",   0.5f },
+
+                    { "cp_enabled",   1.0f },
+                    { "cp_threshold", 0.5f },
+                    { "cp_ratio",     0.5f },
+                    { "cp_attack",    0.2f },
+                    { "cp_release",   0.4f },
+                    { "cp_makeup",    0.35f },
+                }
+            },
+            {
+                "Phase Sweep",
+                {
+                    { "ph_enabled",  1.0f },
+                    { "ph_rate",     0.4f },
+                    { "ph_depth",    0.7f },
+                    { "ph_feedback", 0.6f },
+                    { "ph_mix",      0.5f },
+
+                    { delayEnabled,  1.0f },
+                    { delayFeedback, 0.3f },
+                    { delayMix,      0.2f },
+                }
+            },
+            {
+                "Lo-Fi Tape",
+                {
+                    { "ts_enabled",    1.0f },
+                    { "ts_drive",      0.5f },
+                    { "ts_bias",       0.6f },
+                    { "ts_saturation", 0.6f },
+                    { "ts_wow",        0.35f },
+                    { "ts_flutter",    0.25f },
+                    { "ts_mix",        0.9f },
+
+                    { "bc_enabled", 1.0f },
+                    { "bc_bits",    0.5f },
+                    { "bc_rate",    0.4f },
+                    { "bc_mix",     0.4f },
+                    { "bc_level",   0.7f },
+                }
+            },
         };
 
         return presets;

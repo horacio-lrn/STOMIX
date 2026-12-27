@@ -3,7 +3,13 @@
 #include "Mapping.h"
 #include "Presets.h"
 
-// Parameter IDs are unchanged from Alpha 0.1, so host automation lanes keep their targets.
+// Parameter IDs are unchanged from earlier versions, so host automation lanes keep their targets.
+
+namespace
+{
+    constexpr double fadeSeconds = 0.03;
+    constexpr int minScratchSamples = 512;
+}
 
 //==============================================================================
 StomixAudioProcessor::StomixAudioProcessor()
@@ -12,42 +18,50 @@ StomixAudioProcessor::StomixAudioProcessor()
                                 .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "STOMIX_STATE", stomix::createParameterLayout())
 {
-    using namespace stomix::ParamIDs;
+    const auto& table = stomix::effectTable();
+    jassert (table.size() == (size_t) stomix::numPedals);
 
-    pOvEnabled  = apvts.getRawParameterValue (overdriveEnabled);
-    pOvDrive    = apvts.getRawParameterValue (overdriveDrive);
-    pOvTone     = apvts.getRawParameterValue (overdriveTone);
-    pOvLevel    = apvts.getRawParameterValue (overdriveLevel);
+    for (int e = 0; e < stomix::numPedals; ++e)
+    {
+        const auto& effect = table[(size_t) e];
+        jassert (effect.params.size() <= (size_t) maxParamsPerEffect);
 
-    pChEnabled  = apvts.getRawParameterValue (chorusEnabled);
-    pChRate     = apvts.getRawParameterValue (chorusRate);
-    pChDepth    = apvts.getRawParameterValue (chorusDepth);
-    pChMix      = apvts.getRawParameterValue (chorusMix);
+        pEnabled[(size_t) e] = apvts.getRawParameterValue (effect.enabledId);
 
-    pDlEnabled  = apvts.getRawParameterValue (delayEnabled);
-    pDlTime     = apvts.getRawParameterValue (delayTime);
-    pDlFeedback = apvts.getRawParameterValue (delayFeedback);
-    pDlMix      = apvts.getRawParameterValue (delayMix);
+        for (size_t i = 0; i < effect.params.size(); ++i)
+            pParams[(size_t) e][i] = apvts.getRawParameterValue (effect.params[i].id);
+    }
 
-    pRvEnabled  = apvts.getRawParameterValue (reverbEnabled);
-    pRvSize     = apvts.getRawParameterValue (reverbSize);
-    pRvDecay    = apvts.getRawParameterValue (reverbDecay);
-    pRvDamping  = apvts.getRawParameterValue (reverbDamping);
-    pRvMix      = apvts.getRawParameterValue (reverbMix);
-
-    pMasterLevel = apvts.getRawParameterValue (masterLevel);
+    pMasterLevel = apvts.getRawParameterValue (stomix::ParamIDs::masterLevel);
 
     for (int slot = 0; slot < stomix::numPedals; ++slot)
         pOrder[(size_t) slot] = apvts.getRawParameterValue (stomix::orderParamId (slot));
 }
 
 //==============================================================================
-void StomixAudioProcessor::prepareToPlay (double sampleRate, int)
+void StomixAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     overdrive.prepare (sampleRate);
     chorus.prepare (sampleRate);
     delay.prepare (sampleRate);
     reverb.prepare (sampleRate);
+    distortion.prepare (sampleRate);
+    fuzz.prepare (sampleRate);
+    compressor.prepare (sampleRate);
+    phaser.prepare (sampleRate);
+    flanger.prepare (sampleRate);
+    tremolo.prepare (sampleRate);
+    bitcrusher.prepare (sampleRate);
+    tape.prepare (sampleRate);
+
+    for (int e = 0; e < stomix::numPedals; ++e)
+    {
+        auto& fade = fades[(size_t) e];
+        fade.reset (sampleRate, fadeSeconds);
+        fade.setCurrentAndTargetValue (isOn (pEnabled[(size_t) e]) ? 1.0f : 0.0f);
+    }
+
+    dryScratch.setSize (2, juce::jmax (minScratchSamples, samplesPerBlock), false, false, true);
 
     lastMasterGain = stomix::map::levelGain (pMasterLevel->load());
 }
@@ -58,11 +72,19 @@ void StomixAudioProcessor::releaseResources()
     chorus.reset();
     delay.reset();
     reverb.reset();
+    distortion.reset();
+    fuzz.reset();
+    compressor.reset();
+    phaser.reset();
+    flanger.reset();
+    tremolo.reset();
+    bitcrusher.reset();
+    tape.reset();
 }
 
 bool StomixAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    // STOMIX Alpha is a stereo-in / stereo-out audio effect.
+    // STOMIX is a stereo-in / stereo-out audio effect.
     if (layouts.getMainInputChannelSet()  != juce::AudioChannelSet::stereo()) return false;
     if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo()) return false;
 
@@ -83,42 +105,124 @@ void StomixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const auto order = getChainOrder();
 
     for (int slot = 0; slot < stomix::numPedals; ++slot)
-    {
-        switch (static_cast<stomix::PedalType> (order[(size_t) slot]))
-        {
-            case stomix::PedalType::Overdrive:
-                if (isOn (pOvEnabled))
-                    overdrive.process (buffer, { m::overdriveDrive (pOvDrive->load()),
-                                                 pOvTone->load(),
-                                                 m::levelDb (pOvLevel->load()) });
-                break;
-
-            case stomix::PedalType::Chorus:
-                if (isOn (pChEnabled))
-                    chorus.process (buffer, { m::chorusRateHz (pChRate->load()),
-                                              m::chorusDepth (pChDepth->load()),
-                                              pChMix->load() });
-                break;
-
-            case stomix::PedalType::Delay:
-                if (isOn (pDlEnabled))
-                    delay.process (buffer, { m::delayTimeMs (pDlTime->load()),
-                                             m::delayFeedback (pDlFeedback->load()),
-                                             pDlMix->load() });
-                break;
-
-            case stomix::PedalType::Reverb:
-                if (isOn (pRvEnabled))
-                    reverb.process (buffer, { pRvSize->load(), pRvDecay->load(),
-                                              pRvDamping->load(), pRvMix->load() });
-                break;
-        }
-    }
+        processEffect (order[(size_t) slot], buffer);
 
     // Master level, ramped across the block to avoid zipper noise.
     const float targetGain = m::levelGain (pMasterLevel->load());
     buffer.applyGainRamp (0, numSamples, lastMasterGain, targetGain);
     lastMasterGain = targetGain;
+}
+
+void StomixAudioProcessor::processEffect (int effect, juce::AudioBuffer<float>& buffer)
+{
+    auto& fade = fades[(size_t) effect];
+    const bool on = isOn (pEnabled[(size_t) effect]);
+    const int n = buffer.getNumSamples();
+
+    fade.setTargetValue (on ? 1.0f : 0.0f);
+
+    if (! fade.isSmoothing())
+    {
+        if (fade.getCurrentValue() <= 0.0f)
+            return;                       // fully bypassed: the signal passes untouched
+
+        if (fade.getCurrentValue() >= 1.0f)
+        {
+            runEffect (effect, buffer);   // fully active
+            return;
+        }
+    }
+
+    // Transition: keep the dry signal and blend it with the processed one per sample.
+    if (n > dryScratch.getNumSamples())
+    {
+        // A host block larger than we prepared for: switch without a fade rather than allocate.
+        fade.setCurrentAndTargetValue (on ? 1.0f : 0.0f);
+        if (on)
+            runEffect (effect, buffer);
+        return;
+    }
+
+    const int chs = juce::jmin (2, buffer.getNumChannels());
+    for (int ch = 0; ch < chs; ++ch)
+        dryScratch.copyFrom (ch, 0, buffer, ch, 0, n);
+
+    runEffect (effect, buffer);
+
+    for (int i = 0; i < n; ++i)
+    {
+        const float g = fade.getNextValue();
+
+        for (int ch = 0; ch < chs; ++ch)
+        {
+            const float dry = dryScratch.getSample (ch, i);
+            buffer.setSample (ch, i, dry * (1.0f - g) + buffer.getSample (ch, i) * g);
+        }
+    }
+}
+
+void StomixAudioProcessor::runEffect (int effect, juce::AudioBuffer<float>& buffer)
+{
+    namespace m = stomix::map;
+    const auto& P = pParams[(size_t) effect];
+    const auto v = [&P] (int i) { return P[(size_t) i]->load(); };
+
+    switch (static_cast<stomix::EffectType> (effect))
+    {
+        case stomix::EffectType::Overdrive:
+            overdrive.process (buffer, { m::overdriveDrive (v (0)), v (1), m::levelDb (v (2)) });
+            break;
+
+        case stomix::EffectType::Chorus:
+            chorus.process (buffer, { m::chorusRateHz (v (0)), m::chorusDepth (v (1)), v (2) });
+            break;
+
+        case stomix::EffectType::Delay:
+            delay.process (buffer, { m::delayTimeMs (v (0)), m::delayFeedback (v (1)), v (2) });
+            break;
+
+        case stomix::EffectType::Reverb:
+            reverb.process (buffer, { v (0), v (1), v (2), v (3) });
+            break;
+
+        case stomix::EffectType::Distortion:
+            distortion.process (buffer, { m::distortionDriveDb (v (0)), m::distortionToneHz (v (1)), m::levelDb (v (2)) });
+            break;
+
+        case stomix::EffectType::Fuzz:
+            // Table order: FUZZ, TONE, VOLUME, BIAS.
+            fuzz.process (buffer, { m::fuzzDriveDb (v (0)), m::fuzzBias (v (3)), m::fuzzToneHz (v (1)), m::levelGain (v (2)) });
+            break;
+
+        case stomix::EffectType::Compressor:
+            compressor.process (buffer, { m::compThresholdDb (v (0)), m::compRatio (v (1)),
+                                          m::compAttackMs (v (2)), m::compReleaseMs (v (3)),
+                                          m::compMakeupDb (v (4)) });
+            break;
+
+        case stomix::EffectType::Phaser:
+            phaser.process (buffer, { m::lfoRateHz (v (0), 0.05f, 10.0f), m::phaserDepthOctaves (v (1)),
+                                      m::bipolar (v (2), 0.85f), v (3) });
+            break;
+
+        case stomix::EffectType::Flanger:
+            flanger.process (buffer, { m::lfoRateHz (v (0), 0.05f, 5.0f), v (1),
+                                       m::bipolar (v (2), 0.9f), v (3) });
+            break;
+
+        case stomix::EffectType::Tremolo:
+            tremolo.process (buffer, { m::lfoRateHz (v (0), 0.5f, 20.0f), v (1), v (2), v (3) });
+            break;
+
+        case stomix::EffectType::Bitcrusher:
+            bitcrusher.process (buffer, { m::crushBits (v (0)), m::crushFactor (v (1)), v (2), m::levelGain (v (3)) });
+            break;
+
+        case stomix::EffectType::TapeSaturation:
+            tape.process (buffer, { m::tapeDriveDb (v (0)), m::tapeBias (v (1)), v (2),
+                                    m::tapeWowMs (v (3)), m::tapeFlutterMs (v (4)), v (5) });
+            break;
+    }
 }
 
 //==============================================================================
@@ -162,7 +266,6 @@ void StomixAudioProcessor::applyFactoryPreset (int index)
         return;
 
     // Start from defaults so a preset only has to name what it changes.
-    // Our percentage parameters have an identity range, so the normalised default is the percent value.
     for (auto* param : getParameters())
         param->setValueNotifyingHost (param->getDefaultValue());
 
@@ -189,6 +292,7 @@ bool StomixAudioProcessor::restoreFromXml (juce::XmlElement& xml)
         return false;
 
     migrateLegacyState (xml);
+    fillMissingParameters (xml);
 
     const auto restored = juce::ValueTree::fromXml (xml);
 
@@ -229,6 +333,31 @@ void StomixAudioProcessor::migrateLegacyState (juce::XmlElement& xml)
     }
 
     xml.setAttribute ("stomixStateVersion", stomix::stateVersion);
+}
+
+void StomixAudioProcessor::fillMissingParameters (juce::XmlElement& xml)
+{
+    juce::StringArray present;
+
+    for (auto* param = xml.getFirstChildElement(); param != nullptr; param = param->getNextElement())
+        if (param->hasTagName ("PARAM"))
+            present.add (param->getStringAttribute ("id"));
+
+    // Parameters added after the state was saved take their defaults, so a restored
+    // preset never inherits whatever values the previous patch happened to have.
+    for (const auto& id : stomix::allParameterIds())
+    {
+        if (present.contains (id))
+            continue;
+
+        auto* param = apvts.getParameter (id);
+        if (param == nullptr)
+            continue;
+
+        auto* element = xml.createNewChildElement ("PARAM");
+        element->setAttribute ("id", id);
+        element->setAttribute ("value", (double) param->convertFrom0to1 (param->getDefaultValue()));
+    }
 }
 
 bool StomixAudioProcessor::savePresetToFile (const juce::File& file)

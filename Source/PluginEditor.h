@@ -8,6 +8,7 @@
 
 #include "PluginProcessor.h"
 #include "ui/PedalPanel.h"
+#include "ui/PedalboardView.h"
 #include "ui/StompLookAndFeel.h"
 #include "ui/Textures.h"
 
@@ -30,22 +31,24 @@ private:
     void handleAsyncUpdate() override;
     void timerCallback() override;
 
-    void selectPanel (int pedalIndex);
-    void movePedal (int pedalIndex, int direction);
+    void selectPanel (int effectIndex);
+    void movePedal (int effectIndex, int direction);
     void setOrderParameter (int slot, int value);
     void openPresetChooser (bool saving);
 
     StomixAudioProcessor& processorRef;
     juce::AudioProcessorValueTreeState& apvts;
 
-    // Declared first so it is destroyed last, after every component that uses it.
+    // Destruction runs bottom to top. The look and feel goes last; the board goes after the
+    // panels, so every panel is removed from its parent while that parent still exists.
     stomix::ui::StompLookAndFeel lookAndFeel;
 
     juce::Image boardTexture;
     juce::Image plateTexture;
 
+    stomix::ui::PedalboardView pedalboard;
     std::array<std::unique_ptr<PedalPanel>, stomix::numPedals> panels;
-    int selectedPedal = 0;
+    int selectedEffect = 0;
 
     juce::Rectangle<int> headerArea;
     juce::Rectangle<int> boardArea;

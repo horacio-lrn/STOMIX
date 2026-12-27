@@ -5,11 +5,20 @@
 #include <array>
 #include <atomic>
 
+#include "Effects.h"
 #include "Parameters.h"
+#include "dsp/Bitcrusher.h"
 #include "dsp/Chorus.h"
+#include "dsp/Compressor.h"
 #include "dsp/Delay.h"
+#include "dsp/Distortion.h"
+#include "dsp/Flanger.h"
+#include "dsp/Fuzz.h"
 #include "dsp/Overdrive.h"
+#include "dsp/Phaser.h"
 #include "dsp/Reverb.h"
+#include "dsp/TapeSaturation.h"
+#include "dsp/Tremolo.h"
 
 class StomixAudioProcessor final : public juce::AudioProcessor
 {
@@ -45,7 +54,7 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     //==============================================================================
-    /** Returns a validated chain order. Falls back to 0,1,2,3 if the stored order is not a permutation. */
+    /** Returns a validated chain order (a permutation of 0..numPedals-1). Falls back to identity otherwise. */
     stomix::ChainOrder getChainOrder() const;
 
     /** Applies one of the built-in factory presets (index into stomix::getFactoryPresets()). */
@@ -58,42 +67,47 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
 private:
+    static constexpr int maxParamsPerEffect = 6;
+
     std::unique_ptr<juce::XmlElement> stateToXml();
     bool restoreFromXml (juce::XmlElement& xml);
 
     /** Converts a state saved by Alpha 0.1 (internal units) to the 0-100% scale. */
     static void migrateLegacyState (juce::XmlElement& xml);
 
+    /** Adds default values for any parameter the state does not contain (states from older versions). */
+    void fillMissingParameters (juce::XmlElement& xml);
+
     static bool isOn (const std::atomic<float>* p) noexcept { return p->load() >= 0.5f; }
 
-    std::atomic<float>* pOvEnabled  = nullptr;
-    std::atomic<float>* pOvDrive    = nullptr;
-    std::atomic<float>* pOvTone     = nullptr;
-    std::atomic<float>* pOvLevel    = nullptr;
+    /** Processes one effect in place, with a 30 ms crossfade when it is switched on or off. */
+    void processEffect (int effect, juce::AudioBuffer<float>& buffer);
 
-    std::atomic<float>* pChEnabled  = nullptr;
-    std::atomic<float>* pChRate     = nullptr;
-    std::atomic<float>* pChDepth    = nullptr;
-    std::atomic<float>* pChMix      = nullptr;
+    /** Runs the DSP of one effect with its current parameter values. */
+    void runEffect (int effect, juce::AudioBuffer<float>& buffer);
 
-    std::atomic<float>* pDlEnabled  = nullptr;
-    std::atomic<float>* pDlTime     = nullptr;
-    std::atomic<float>* pDlFeedback = nullptr;
-    std::atomic<float>* pDlMix      = nullptr;
-
-    std::atomic<float>* pRvEnabled  = nullptr;
-    std::atomic<float>* pRvSize     = nullptr;
-    std::atomic<float>* pRvDecay    = nullptr;
-    std::atomic<float>* pRvDamping  = nullptr;
-    std::atomic<float>* pRvMix      = nullptr;
+    // Parameter pointers, filled from effectTable() so the table is the only list to maintain.
+    std::array<std::atomic<float>*, stomix::numPedals> pEnabled {};
+    std::array<std::array<std::atomic<float>*, maxParamsPerEffect>, stomix::numPedals> pParams {};
 
     std::atomic<float>* pMasterLevel = nullptr;
     std::array<std::atomic<float>*, stomix::numPedals> pOrder {};
 
-    stomix::dsp::Overdrive overdrive;
-    stomix::dsp::Chorus    chorus;
-    stomix::dsp::Delay     delay;
-    stomix::dsp::Reverb    reverb;
+    stomix::dsp::Overdrive     overdrive;
+    stomix::dsp::Chorus        chorus;
+    stomix::dsp::Delay         delay;
+    stomix::dsp::Reverb        reverb;
+    stomix::dsp::Distortion    distortion;
+    stomix::dsp::Fuzz          fuzz;
+    stomix::dsp::Compressor    compressor;
+    stomix::dsp::Phaser        phaser;
+    stomix::dsp::Flanger       flanger;
+    stomix::dsp::Tremolo       tremolo;
+    stomix::dsp::Bitcrusher    bitcrusher;
+    stomix::dsp::TapeSaturation tape;
+
+    std::array<juce::SmoothedValue<float>, stomix::numPedals> fades;
+    juce::AudioBuffer<float> dryScratch;
 
     float lastMasterGain = 1.0f;
 

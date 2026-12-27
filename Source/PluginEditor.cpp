@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "Effects.h"
 #include "Mapping.h"
 #include "Presets.h"
 
@@ -16,58 +17,101 @@ namespace
 
     namespace ui = stomix::ui;
     namespace m  = stomix::map;
+    using stomix::EffectType;
 
-    // Each pedal's knob layout. Positions are fractions of the pedal's width and height.
-    // They differ on purpose: the four units should not look like copies of one another.
-    const ui::PedalPanel::KnobSpec overdriveKnobs[] {
-        { stomix::ParamIDs::overdriveDrive, "DRIVE", { 0.30f, 0.355f } },
-        { stomix::ParamIDs::overdriveTone,  "TONE",  { 0.70f, 0.355f } },
-        { stomix::ParamIDs::overdriveLevel, "LEVEL", { 0.50f, 0.590f } } };
-
-    const ui::PedalPanel::KnobSpec delayKnobs[] {
-        { stomix::ParamIDs::delayTime,     "TIME",     { 0.50f, 0.355f } },
-        { stomix::ParamIDs::delayFeedback, "FEEDBACK", { 0.30f, 0.590f } },
-        { stomix::ParamIDs::delayMix,      "MIX",      { 0.70f, 0.590f } } };
-
-    const ui::PedalPanel::KnobSpec chorusKnobs[] {
-        { stomix::ParamIDs::chorusRate,  "RATE",  { 0.30f, 0.355f } },
-        { stomix::ParamIDs::chorusDepth, "DEPTH", { 0.70f, 0.355f } },
-        { stomix::ParamIDs::chorusMix,   "MIX",   { 0.30f, 0.590f } } };
-
-    const ui::PedalPanel::KnobSpec reverbKnobs[] {
-        { stomix::ParamIDs::reverbSize,    "SIZE",    { 0.30f, 0.355f } },
-        { stomix::ParamIDs::reverbDecay,   "DECAY",   { 0.70f, 0.355f } },
-        { stomix::ParamIDs::reverbDamping, "DAMPING", { 0.30f, 0.590f } },
-        { stomix::ParamIDs::reverbMix,     "MIX",     { 0.70f, 0.590f } } };
-
-    /** Detail line for the LCD: the real unit behind the percentage. */
-    juce::String overdriveDetail (int index, double value)
+    juce::String levelText (float level)
     {
-        if (index != 2)
-            return {};
-
-        if (value <= 0.001)
-            return "MUTE";
-
-        return juce::String (m::levelDb ((float) value), 1) + " dB";
+        return level <= 0.001f ? juce::String ("MUTE") : juce::String (m::levelDb (level), 1) + " dB";
     }
 
-    juce::String delayDetail (int index, double value)
+    juce::String msText (float ms)
     {
-        if (index != 0)
-            return {};
-
-        const float ms = m::delayTimeMs ((float) value);
         return ms < 1000.0f ? juce::String (juce::roundToInt (ms)) + " ms"
                             : juce::String (ms / 1000.0f, 2) + " s";
     }
 
-    juce::String chorusDetail (int index, double value)
+    juce::String hzText (float hz)
     {
-        if (index != 0)
-            return {};
+        return juce::String (hz, hz < 10.0f ? 2 : 1) + " Hz";
+    }
 
-        return juce::String (m::chorusRateHz ((float) value), 2) + " Hz";
+    juce::String kHzText (float hz)
+    {
+        return juce::String (hz / 1000.0f, 1) + " kHz";
+    }
+
+    /**
+        Detail line for the LCD: the real unit behind the percentage. Returns an empty
+        string for knobs whose percentage already says everything.
+    */
+    juce::String detailText (int effect, int knob, double value)
+    {
+        const float v = (float) value;
+
+        switch (static_cast<EffectType> (effect))
+        {
+            case EffectType::Overdrive:
+                if (knob == 2) return levelText (v);
+                break;
+
+            case EffectType::Chorus:
+                if (knob == 0) return hzText (m::chorusRateHz (v));
+                break;
+
+            case EffectType::Delay:
+                if (knob == 0) return msText (m::delayTimeMs (v));
+                break;
+
+            case EffectType::Reverb:
+                break;
+
+            case EffectType::Distortion:
+                if (knob == 0) return juce::String (m::distortionDriveDb (v), 1) + " dB";
+                if (knob == 1) return kHzText (m::distortionToneHz (v));
+                if (knob == 2) return levelText (v);
+                break;
+
+            case EffectType::Fuzz:
+                if (knob == 0) return juce::String (m::fuzzDriveDb (v), 1) + " dB";
+                if (knob == 1) return kHzText (m::fuzzToneHz (v));
+                if (knob == 2) return levelText (v);
+                if (knob == 3) return juce::String (m::fuzzBias (v), 2);
+                break;
+
+            case EffectType::Compressor:
+                if (knob == 0) return juce::String (m::compThresholdDb (v), 1) + " dB";
+                if (knob == 1) return juce::String (m::compRatio (v), 1) + ":1";
+                if (knob == 2) return msText (m::compAttackMs (v));
+                if (knob == 3) return msText (m::compReleaseMs (v));
+                if (knob == 4) return juce::String (m::compMakeupDb (v), 1) + " dB";
+                break;
+
+            case EffectType::Phaser:
+                if (knob == 0) return hzText (m::lfoRateHz (v, 0.05f, 10.0f));
+                if (knob == 1) return juce::String (m::phaserDepthOctaves (v), 2) + " oct";
+                break;
+
+            case EffectType::Flanger:
+                if (knob == 0) return hzText (m::lfoRateHz (v, 0.05f, 5.0f));
+                break;
+
+            case EffectType::Tremolo:
+                if (knob == 0) return hzText (m::lfoRateHz (v, 0.5f, 20.0f));
+                break;
+
+            case EffectType::Bitcrusher:
+                if (knob == 0) return juce::String (m::crushBits (v)) + " bit";
+                if (knob == 1) return juce::String (m::crushFactor (v), 1) + " x";
+                break;
+
+            case EffectType::TapeSaturation:
+                if (knob == 0) return juce::String (m::tapeDriveDb (v), 1) + " dB";
+                if (knob == 3) return juce::String (m::tapeWowMs (v), 2) + " ms";
+                if (knob == 4) return juce::String (m::tapeFlutterMs (v), 2) + " ms";
+                break;
+        }
+
+        return {};
     }
 }
 
@@ -81,35 +125,31 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
 {
     setLookAndFeel (&lookAndFeel);
 
-    using namespace stomix::ParamIDs;
+    const auto& table = stomix::effectTable();
 
-    panels[(size_t) stomix::PedalType::Overdrive] = std::make_unique<PedalPanel> (
-        apvts, ui::themes::overdrive(), overdriveEnabled,
-        std::vector<PedalPanel::KnobSpec> (std::begin (overdriveKnobs), std::end (overdriveKnobs)),
-        overdriveDetail);
-
-    panels[(size_t) stomix::PedalType::Chorus] = std::make_unique<PedalPanel> (
-        apvts, ui::themes::chorus(), chorusEnabled,
-        std::vector<PedalPanel::KnobSpec> (std::begin (chorusKnobs), std::end (chorusKnobs)),
-        chorusDetail);
-
-    panels[(size_t) stomix::PedalType::Delay] = std::make_unique<PedalPanel> (
-        apvts, ui::themes::delay(), delayEnabled,
-        std::vector<PedalPanel::KnobSpec> (std::begin (delayKnobs), std::end (delayKnobs)),
-        delayDetail);
-
-    panels[(size_t) stomix::PedalType::Reverb] = std::make_unique<PedalPanel> (
-        apvts, ui::themes::reverb(), reverbEnabled,
-        std::vector<PedalPanel::KnobSpec> (std::begin (reverbKnobs), std::end (reverbKnobs)));
-
-    for (int i = 0; i < stomix::numPedals; ++i)
+    // One panel per effect, built from the same table the DSP and the parameters use.
+    for (int e = 0; e < stomix::numPedals; ++e)
     {
-        auto& panel = *panels[(size_t) i];
-        panel.onSelected = [this, i] { selectPanel (i); };
-        panel.onMove     = [this, i] (int direction) { movePedal (i, direction); };
-        addAndMakeVisible (panel);
+        const auto& effect = table[(size_t) e];
+
+        std::vector<PedalPanel::KnobSpec> knobs;
+        for (const auto& p : effect.params)
+            knobs.push_back ({ p.id, p.label, juce::Point<float> (p.x, p.y) });
+
+        panels[(size_t) e] = std::make_unique<PedalPanel> (
+            apvts,
+            ui::themes::forEffect ((EffectType) e),
+            effect.enabledId,
+            knobs,
+            [e] (int knob, double value) { return detailText (e, knob, value); });
+
+        auto& panel = *panels[(size_t) e];
+        panel.onSelected = [this, e] { selectPanel (e); };
+        panel.onMove     = [this, e] (int direction) { movePedal (e, direction); };
+        pedalboard.addPedal (panel);
     }
 
+    addAndMakeVisible (pedalboard);
     selectPanel (0);
 
     masterLabel.setText ("MASTER", juce::dontSendNotification);
@@ -127,7 +167,7 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
     };
     addAndMakeVisible (masterSlider);
     masterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
-        apvts, masterLevel, masterSlider);
+        apvts, stomix::ParamIDs::masterLevel, masterSlider);
 
     const auto& presets = stomix::getFactoryPresets();
     presetBox.setTextWhenNothingSelected ("Factory presets");
@@ -266,17 +306,18 @@ void StomixAudioProcessorEditor::resized()
 
     boardArea = area;
 
-    // Pedals sit on the board in chain order, left to right.
-    auto chain = area.reduced (juce::roundToInt (w * 0.025f), juce::roundToInt (h * 0.035f));
-    const int gap = juce::roundToInt (w * 0.02f);
-    const int panelWidth = (chain.getWidth() - gap * (stomix::numPedals - 1)) / stomix::numPedals;
+    // The pedalboard scrolls horizontally, so it takes the whole rail. Pedals follow chain order.
+    const auto chain = area.reduced (juce::roundToInt (w * 0.025f), juce::roundToInt (h * 0.035f));
+    pedalboard.setBounds (chain);
 
     const auto order = processorRef.getChainOrder();
+    std::vector<PedalPanel*> ordered;
+    ordered.reserve (stomix::numPedals);
+
     for (int slot = 0; slot < stomix::numPedals; ++slot)
-    {
-        auto& panel = *panels[(size_t) order[(size_t) slot]];
-        panel.setBounds (chain.getX() + slot * (panelWidth + gap), chain.getY(), panelWidth, chain.getHeight());
-    }
+        ordered.push_back (panels[(size_t) order[(size_t) slot]].get());
+
+    pedalboard.layoutPedals (ordered);
 
     // Footer: master on the left, presets and save/load on the right.
     auto footer = footerArea.reduced (juce::roundToInt (w * 0.015f), juce::roundToInt (h * 0.02f));
@@ -315,19 +356,21 @@ void StomixAudioProcessorEditor::timerCallback()
             panel->refresh();
 }
 
-void StomixAudioProcessorEditor::selectPanel (int pedalIndex)
+void StomixAudioProcessorEditor::selectPanel (int effectIndex)
 {
-    selectedPedal = pedalIndex;
+    selectedEffect = effectIndex;
 
     for (int i = 0; i < stomix::numPedals; ++i)
-        panels[(size_t) i]->setSelected (i == pedalIndex);
+        panels[(size_t) i]->setSelected (i == effectIndex);
+
+    pedalboard.revealPedal (*panels[(size_t) effectIndex]);
 }
 
-void StomixAudioProcessorEditor::movePedal (int pedalIndex, int direction)
+void StomixAudioProcessorEditor::movePedal (int effectIndex, int direction)
 {
     auto order = processorRef.getChainOrder();
 
-    const auto found = std::find (order.begin(), order.end(), pedalIndex);
+    const auto found = std::find (order.begin(), order.end(), effectIndex);
     if (found == order.end())
         return;
 

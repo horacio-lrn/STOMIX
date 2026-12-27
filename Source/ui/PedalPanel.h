@@ -55,6 +55,9 @@ namespace stomix::ui
               detailFor (std::move (detail)),
               surface (makeSurface (theme))
         {
+            // Five or six knobs need smaller dials to fit the same enclosure.
+            compact = knobSpecs.size() >= 5;
+
             moveLeft.setButtonText ("<");
             moveRight.setButtonText (">");
             moveLeft.onClick  = [this] { if (onMove) onMove (-1); };
@@ -208,14 +211,18 @@ namespace stomix::ui
             g.setColour (colours::ink.withAlpha (0.28f));
             g.fillRoundedRectangle (headerArea.toFloat(), headerArea.getHeight() * 0.25f);
             g.setColour (theme.legend);
-            g.setFont (juce::Font (juce::FontOptions (headerArea.getHeight() * 0.58f).withStyle ("Bold")));
+            g.setFont (fittedFont (theme.name, (float) headerArea.getWidth() * 0.92f,
+                                   (float) headerArea.getHeight() * 0.58f));
             g.drawText (theme.name, headerArea, juce::Justification::centred, true);
 
-            // Knob legends sit above each knob.
+            // Knob legends sit above each knob, shrunk if a long word would not fit its column.
             g.setColour (theme.legend.withAlpha (0.92f));
-            g.setFont (juce::Font (juce::FontOptions (getHeight() * 0.042f).withStyle ("Bold")));
             for (size_t i = 0; i < knobLabelAreas.size(); ++i)
-                g.drawText (knobNames[(int) i], knobLabelAreas[i], juce::Justification::centred, false);
+            {
+                const auto& area = knobLabelAreas[i];
+                g.setFont (fittedFont (knobNames[(int) i], (float) area.getWidth(), getHeight() * 0.042f));
+                g.drawText (knobNames[(int) i], area, juce::Justification::centred, false);
+            }
 
             // Footswitch legend beside the LED.
             g.setColour (theme.legend.withAlpha (on ? 0.95f : 0.6f));
@@ -252,8 +259,8 @@ namespace stomix::ui
                            juce::roundToInt (w * 0.78f), juce::roundToInt (h * 0.085f));
 
             // Knobs sit at their own positions, so each pedal has its own layout.
-            const float d = juce::jmin (w * 0.30f, h * 0.14f);
-            const float textW = w * 0.38f;
+            const float d = compact ? juce::jmin (w * 0.26f, h * 0.12f) : juce::jmin (w * 0.30f, h * 0.14f);
+            const float textW = compact ? w * 0.30f : w * 0.38f;
             const float textH = h * 0.05f;
             const float labelH = h * 0.05f;
 
@@ -300,6 +307,18 @@ namespace stomix::ui
         }
 
     private:
+        /** A bold font at the requested height, shrunk so that the text fits maxWidth. */
+        static juce::Font fittedFont (const juce::String& text, float maxWidth, float height)
+        {
+            const juce::Font probe (juce::FontOptions (height).withStyle ("Bold"));
+            const float natural = probe.getStringWidthFloat (text);
+
+            if (natural <= maxWidth || natural <= 0.0f)
+                return probe;
+
+            return juce::Font (juce::FontOptions (height * maxWidth / natural).withStyle ("Bold"));
+        }
+
         static juce::Image makeSurface (const PedalTheme& t)
         {
             switch (t.texture)
@@ -317,6 +336,7 @@ namespace stomix::ui
         DetailFn detailFor;
         juce::Image surface;
 
+        bool compact = false;
         bool selected = false;
         int activeKnob = 0;
 

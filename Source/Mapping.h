@@ -112,4 +112,132 @@ namespace stomix::map
     {
         return clamp01 (percent);
     }
+
+    //==============================================================================
+    // Shared helpers for the new effects
+    /** Logarithmic LFO rate between minHz (0%) and maxHz (100%). */
+    inline float lfoRateHz (float percent, float minHz, float maxHz) noexcept
+    {
+        return minHz * std::pow (maxHz / minHz, clamp01 (percent));
+    }
+
+    /** Bipolar amount: 0% is -limit, 50% is 0, 100% is +limit. */
+    inline float bipolar (float percent, float limit) noexcept
+    {
+        return limit * (2.0f * clamp01 (percent) - 1.0f);
+    }
+
+    //==============================================================================
+    // DISTORTION
+    inline float distortionDriveDb (float percent) noexcept
+    {
+        return 36.0f * clamp01 (percent);
+    }
+
+    /** TONE: lowpass cutoff 1.2 kHz at 0% to 12 kHz at 100%, logarithmic. */
+    inline float distortionToneHz (float percent) noexcept
+    {
+        return 1200.0f * std::pow (10.0f, clamp01 (percent));
+    }
+
+    //==============================================================================
+    // FUZZ
+    inline float fuzzDriveDb (float percent) noexcept
+    {
+        return 20.0f + 30.0f * clamp01 (percent);
+    }
+
+    inline float fuzzToneHz (float percent) noexcept
+    {
+        return 800.0f * std::pow (10.0f, clamp01 (percent));
+    }
+
+    /** BIAS: -0.3 to +0.3 offset before clipping; the asymmetry gives the fuzz its character. */
+    inline float fuzzBias (float percent) noexcept
+    {
+        return bipolar (percent, 0.3f);
+    }
+
+    //==============================================================================
+    // COMPRESSOR
+    inline float compThresholdDb (float percent) noexcept
+    {
+        return -48.0f + 48.0f * clamp01 (percent);
+    }
+
+    /** RATIO: 1:1 at 0% to 20:1 at 100%, weighted so the musical range sits in the middle. */
+    inline float compRatio (float percent) noexcept
+    {
+        return 1.0f + 19.0f * std::pow (clamp01 (percent), 1.5f);
+    }
+
+    /** ATTACK: 0.5 ms to 100 ms, logarithmic. */
+    inline float compAttackMs (float percent) noexcept
+    {
+        return 0.5f * std::pow (200.0f, clamp01 (percent));
+    }
+
+    /** RELEASE: 10 ms to 1000 ms, logarithmic. */
+    inline float compReleaseMs (float percent) noexcept
+    {
+        return 10.0f * std::pow (100.0f, clamp01 (percent));
+    }
+
+    inline float compMakeupDb (float percent) noexcept
+    {
+        return 24.0f * clamp01 (percent);
+    }
+
+    //==============================================================================
+    // PHASER / FLANGER / TREMOLO
+    /** Phaser sweep range in octaves: 0 to 3. */
+    inline float phaserDepthOctaves (float percent) noexcept
+    {
+        return 3.0f * clamp01 (percent);
+    }
+
+    /** Flanger delay modulation in milliseconds: 0 to 2.5 ms. */
+    inline float flangerDepthMs (float percent) noexcept
+    {
+        return 2.5f * clamp01 (percent);
+    }
+
+    //==============================================================================
+    // BITCRUSHER
+    /** BITS: 1 bit at 0% to 16 bits at 100% (100% is clean). */
+    inline int crushBits (float percent) noexcept
+    {
+        return juce::roundToInt (1.0f + 15.0f * clamp01 (percent));
+    }
+
+    /** RATE: downsampling factor 32 at 0% to 1 at 100% (100% is the full sample rate). */
+    inline float crushFactor (float percent) noexcept
+    {
+        return std::pow (2.0f, 5.0f * (1.0f - clamp01 (percent)));
+    }
+
+    //==============================================================================
+    // TAPE SATURATION
+    inline float tapeDriveDb (float percent) noexcept
+    {
+        return 12.0f * clamp01 (percent);
+    }
+
+    /** BIAS: a small asymmetry, -0.08 to +0.08. */
+    inline float tapeBias (float percent) noexcept
+    {
+        return bipolar (percent, 0.08f);
+    }
+
+    /** WOW: up to 3 ms of slow delay modulation. */
+    inline float tapeWowMs (float percent) noexcept
+    {
+        return 3.0f * clamp01 (percent);
+    }
+
+    /** FLUTTER: up to 0.3 ms of fast delay modulation. */
+    inline float tapeFlutterMs (float percent) noexcept
+    {
+        return 0.3f * clamp01 (percent);
+    }
 }
