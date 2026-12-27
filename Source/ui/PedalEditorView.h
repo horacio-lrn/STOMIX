@@ -91,12 +91,12 @@ namespace stomix::ui
 
         void resized() override
         {
-            const auto area = getLocalBounds().reduced (8);
+            auto area = getLocalBounds().reduced (8);
 
             counterLabel.setBounds (area.removeFromTop (juce::jmax (24, area.getHeight() / 16)));
 
             const int navWidth = juce::jlimit (120, 200, area.getWidth() / 6);
-            const auto navRow = area.reduced (0, area.getHeight() / 2 - juce::jmin (60, area.getHeight() / 8));
+            auto navRow = area.reduced (0, area.getHeight() / 2 - juce::jmin (60, area.getHeight() / 8));
 
             prevButton.setBounds (navRow.removeFromLeft (navWidth).reduced (4, 0));
             nextButton.setBounds (navRow.removeFromRight (navWidth).reduced (4, 0));
