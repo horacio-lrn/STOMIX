@@ -208,8 +208,11 @@ void StomixAudioProcessor::migrateLegacyState (juce::XmlElement& xml)
     namespace m = stomix::map;
     using namespace stomix::ParamIDs;
 
-    forEachXmlChildElementWithTagName (xml, param, "PARAM")
+    for (auto* param = xml.getFirstChildElement(); param != nullptr; param = param->getNextElement())
     {
+        if (! param->hasTagName ("PARAM"))
+            continue;
+
         const auto id = param->getStringAttribute ("id");
         const auto old = param->getDoubleAttribute ("value");
         float converted = (float) old;
