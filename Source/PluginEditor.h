@@ -10,6 +10,8 @@
 #include "ui/PedalPanel.h"
 #include "ui/StompLookAndFeel.h"
 
+using stomix::ui::PedalPanel;
+
 class StomixAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          private juce::AudioProcessorValueTreeState::Listener,
                                          private juce::AsyncUpdater,
