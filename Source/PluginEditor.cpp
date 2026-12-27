@@ -133,8 +133,8 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
         const auto& effect = table[(size_t) e];
 
         std::vector<PedalPanel::KnobSpec> knobs;
-        for (const auto& p : effect.params)
-            knobs.push_back ({ p.id, p.label, juce::Point<float> (p.x, p.y) });
+        for (const auto& knob : effect.params)
+            knobs.push_back ({ knob.id, knob.label, juce::Point<float> (knob.x, knob.y) });
 
         panels[(size_t) e] = std::make_unique<PedalPanel> (
             apvts,

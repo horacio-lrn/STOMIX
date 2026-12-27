@@ -311,7 +311,10 @@ namespace stomix::ui
         static juce::Font fittedFont (const juce::String& text, float maxWidth, float height)
         {
             const juce::Font probe (juce::FontOptions (height).withStyle ("Bold"));
-            const float natural = probe.getStringWidthFloat (text);
+
+            juce::GlyphArrangement glyphs;
+            glyphs.addLineOfText (probe, text, 0.0f, 0.0f);
+            const float natural = glyphs.getBoundingBox (0, glyphs.getNumGlyphs(), true).getWidth();
 
             if (natural <= maxWidth || natural <= 0.0f)
                 return probe;
