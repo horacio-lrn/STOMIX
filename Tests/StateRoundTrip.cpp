@@ -68,7 +68,8 @@ int main()
                 if (f->range.start != 0.0f || f->range.end != 1.0f)
                     allRange = false;
 
-                if (! f->getText (1.0f, 16).endsWith ("%"))
+                // getText is private on AudioParameterFloat; call it through the public base.
+                if (! static_cast<juce::AudioProcessorParameter*> (p)->getText (1.0f, 16).endsWith ("%"))
                     allPercent = false;
             }
         }
@@ -104,7 +105,7 @@ int main()
     // 4. A state saved now carries the current version.
     {
         const auto state = saveState (processor);
-        std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (state.getData(), (int) state.getSize()));
+        std::unique_ptr<juce::XmlElement> xml (juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize()));
         check (xml != nullptr && xml->getIntAttribute ("stomixStateVersion") == stomix::stateVersion,
                "saved state carries the current version");
     }
@@ -170,7 +171,7 @@ int main()
         addParam (masterLevel,    0.0);     // dB
 
         juce::MemoryBlock block;
-        copyXmlToBinary (legacy, block);
+        juce::AudioProcessor::copyXmlToBinary (legacy, block);
         processor.setStateInformation (block.getData(), (int) block.getSize());
 
         check (nearly (getParam (processor, delayTime), m::delayTimePercentFromMs (375.0f), 0.001f),
