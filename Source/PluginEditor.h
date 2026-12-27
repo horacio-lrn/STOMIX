@@ -8,10 +8,12 @@
 
 #include "PluginProcessor.h"
 #include "ui/PedalPanel.h"
+#include "ui/StompLookAndFeel.h"
 
 class StomixAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          private juce::AudioProcessorValueTreeState::Listener,
-                                         private juce::AsyncUpdater
+                                         private juce::AsyncUpdater,
+                                         private juce::Timer
 {
 public:
     explicit StomixAudioProcessorEditor (StomixAudioProcessor&);
@@ -23,6 +25,7 @@ public:
 private:
     void parameterChanged (const juce::String& parameterID, float newValue) override;
     void handleAsyncUpdate() override;
+    void timerCallback() override;
 
     void selectPanel (int pedalIndex);
     void movePedal (int pedalIndex, int direction);
@@ -32,11 +35,14 @@ private:
     StomixAudioProcessor& processorRef;
     juce::AudioProcessorValueTreeState& apvts;
 
-    juce::Label titleLabel;
-    juce::Label subtitleLabel;
+    // Declared first so it is destroyed last, after every component that uses it.
+    stomix::ui::StompLookAndFeel lookAndFeel;
 
     std::array<std::unique_ptr<PedalPanel>, stomix::numPedals> panels;
     int selectedPedal = 0;
+
+    juce::Rectangle<int> headerArea;
+    juce::Rectangle<int> boardArea;
 
     juce::Label masterLabel;
     juce::Slider masterSlider;

@@ -22,8 +22,12 @@ namespace stomix
     /** Chain order: entry [slot] is the PedalType index processed in that slot. */
     using ChainOrder = std::array<int, numPedals>;
 
+    /** Version written into saved states. Version 1 (Alpha 0.1) stored internal units. */
+    inline constexpr int stateVersion = 2;
+
     namespace ParamIDs
     {
+        // All adjustable parameters are normalised 0..1 and shown as 0..100%.
         inline constexpr const char* overdriveEnabled = "ov_enabled";
         inline constexpr const char* overdriveDrive   = "ov_drive";
         inline constexpr const char* overdriveTone    = "ov_tone";
@@ -54,58 +58,74 @@ namespace stomix
         return "order_" + juce::String (slot);
     }
 
+    /** Percent text for a normalised value, and the reverse for typed input ("75" or "75%"). */
+    inline juce::AudioParameterFloatAttributes percentAttributes()
+    {
+        return juce::AudioParameterFloatAttributes()
+            .withStringFromValueFunction ([] (float value, int)
+            {
+                return juce::String (juce::roundToInt (value * 100.0f)) + "%";
+            })
+            .withValueFromStringFunction ([] (const juce::String& text)
+            {
+                const auto digits = text.retainCharacters ("0123456789.-");
+                return juce::jlimit (0.0f, 1.0f, digits.getFloatValue() / 100.0f);
+            });
+    }
+
     inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     {
         juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-        auto addFloat = [&layout] (const char* id, const char* name,
-                                   float min, float max, float defaultValue, float skew = 1.0f)
+        // Percentage parameter: stored 0..1, default given in percent (0..100).
+        auto addPercent = [&layout] (const char* id, const char* name, float defaultPercent)
         {
             layout.add (std::make_unique<juce::AudioParameterFloat> (
-                juce::ParameterID { id, 1 }, name,
-                juce::NormalisableRange<float> (min, max, 0.0f, skew),
-                defaultValue));
+                juce::ParameterID { id, stateVersion }, name,
+                juce::NormalisableRange<float> (0.0f, 1.0f),
+                defaultPercent / 100.0f,
+                percentAttributes()));
         };
 
         auto addBool = [&layout] (const char* id, const char* name)
         {
             layout.add (std::make_unique<juce::AudioParameterBool> (
-                juce::ParameterID { id, 1 }, name, false));
+                juce::ParameterID { id, stateVersion }, name, false));
         };
 
         // OVERDRIVE
-        addBool  (ParamIDs::overdriveEnabled, "Overdrive On");
-        addFloat (ParamIDs::overdriveDrive,   "Overdrive Drive",  0.0f, 1.0f, 0.5f);
-        addFloat (ParamIDs::overdriveTone,    "Overdrive Tone",   0.0f, 1.0f, 0.5f);
-        addFloat (ParamIDs::overdriveLevel,   "Overdrive Level", -24.0f, 12.0f, 0.0f);
+        addBool    (ParamIDs::overdriveEnabled, "Overdrive On");
+        addPercent (ParamIDs::overdriveDrive,   "Overdrive Drive",  50.0f);
+        addPercent (ParamIDs::overdriveTone,    "Overdrive Tone",   50.0f);
+        addPercent (ParamIDs::overdriveLevel,   "Overdrive Level",  71.0f);
 
         // CHORUS
-        addBool  (ParamIDs::chorusEnabled, "Chorus On");
-        addFloat (ParamIDs::chorusRate,    "Chorus Rate",  0.05f, 5.0f, 0.8f, 0.5f);
-        addFloat (ParamIDs::chorusDepth,   "Chorus Depth", 0.0f, 1.0f, 0.5f);
-        addFloat (ParamIDs::chorusMix,     "Chorus Mix",   0.0f, 1.0f, 0.35f);
+        addBool    (ParamIDs::chorusEnabled, "Chorus On");
+        addPercent (ParamIDs::chorusRate,    "Chorus Rate",   60.0f);
+        addPercent (ParamIDs::chorusDepth,   "Chorus Depth",  50.0f);
+        addPercent (ParamIDs::chorusMix,     "Chorus Mix",    35.0f);
 
         // DELAY
-        addBool  (ParamIDs::delayEnabled,  "Delay On");
-        addFloat (ParamIDs::delayTime,     "Delay Time",     1.0f, 2000.0f, 375.0f, 0.4f);
-        addFloat (ParamIDs::delayFeedback, "Delay Feedback", 0.0f, 0.9f, 0.35f);
-        addFloat (ParamIDs::delayMix,      "Delay Mix",      0.0f, 1.0f, 0.3f);
+        addBool    (ParamIDs::delayEnabled,  "Delay On");
+        addPercent (ParamIDs::delayTime,     "Delay Time",     79.0f);
+        addPercent (ParamIDs::delayFeedback, "Delay Feedback", 39.0f);
+        addPercent (ParamIDs::delayMix,      "Delay Mix",      30.0f);
 
         // REVERB
-        addBool  (ParamIDs::reverbEnabled, "Reverb On");
-        addFloat (ParamIDs::reverbSize,    "Reverb Size",    0.0f, 1.0f, 0.5f);
-        addFloat (ParamIDs::reverbDecay,   "Reverb Decay",   0.0f, 1.0f, 0.5f);
-        addFloat (ParamIDs::reverbDamping, "Reverb Damping", 0.0f, 1.0f, 0.5f);
-        addFloat (ParamIDs::reverbMix,     "Reverb Mix",     0.0f, 1.0f, 0.25f);
+        addBool    (ParamIDs::reverbEnabled, "Reverb On");
+        addPercent (ParamIDs::reverbSize,    "Reverb Size",    50.0f);
+        addPercent (ParamIDs::reverbDecay,   "Reverb Decay",   50.0f);
+        addPercent (ParamIDs::reverbDamping, "Reverb Damping", 50.0f);
+        addPercent (ParamIDs::reverbMix,     "Reverb Mix",     25.0f);
 
         // MASTER
-        addFloat (ParamIDs::masterLevel, "Master Level", -60.0f, 6.0f, 0.0f);
+        addPercent (ParamIDs::masterLevel, "Master Level", 71.0f);
 
         // CHAIN ORDER (one integer per slot, must form a permutation of 0..3)
         for (int slot = 0; slot < numPedals; ++slot)
         {
             layout.add (std::make_unique<juce::AudioParameterInt> (
-                juce::ParameterID { orderParamId (slot), 1 },
+                juce::ParameterID { orderParamId (slot), stateVersion },
                 "Chain Slot " + juce::String (slot + 1),
                 0, numPedals - 1, slot));
         }

@@ -2,7 +2,7 @@
 
 Pedalera virtual multi-efecto para producción musical. Plugin **VST3** (Audio Effect, estéreo) hecho con **JUCE 8** y C++17, pensado para Windows 10/11 x64 y FL Studio.
 
-Esta es la **versión Alpha**: base técnica para versiones futuras. Cuatro pedales independientes, cada uno con DSP real:
+Versión **0.2.0** (Alpha): base técnica para versiones futuras. Cuatro pedales independientes, cada uno con DSP real:
 
 | Pedal | Controles | Procesado |
 |---|---|---|
@@ -13,6 +13,25 @@ Esta es la **versión Alpha**: base técnica para versiones futuras. Cuatro peda
 
 Cada pedal tiene **ON/OFF**, se **selecciona** haciendo clic en él y el **orden de la cadena** se cambia con los botones `<` `>`. El **Master** controla el nivel general. Los presets se pueden **guardar y cargar** como archivos `.stomix` (XML), y hay tres presets de fábrica.
 
+## Escala 0–100%
+
+Todos los controles de todos los pedales y el Master van de **0% a 100%**. Cada valor se convierte a unidades del DSP en `Source/Mapping.h`:
+
+| Control | 0% | 100% | Curva |
+|---|---|---|---|
+| Overdrive DRIVE | 0 dB de pre-ganancia | 40 dB | potencia 1.5 |
+| Overdrive TONE | 1.2 kHz | 12 kHz | logarítmica |
+| Overdrive LEVEL / Master | silencio | +6 dB | potencia 2·p² |
+| Chorus RATE | 0.05 Hz | 5 Hz | logarítmica |
+| Chorus DEPTH | 0 ms | 3 ms de desfase | lineal |
+| Delay TIME | 1 ms | 2000 ms | logarítmica |
+| Delay FEEDBACK | 0 | 90% (tope de seguridad) | lineal |
+| Reverb SIZE / DECAY / DAMPING / MIX | 0 | 1 | lineal |
+
+Se puede escribir un valor a mano en cualquier control: `75` o `75%`.
+
+**Compatibilidad:** los estados guardados con la versión 0.1 se convierten al cargarlos, así que suenan igual. Los IDs de parámetro no han cambiado, por lo que las automatizaciones siguen apuntando al mismo control, aunque ahora su escala es 0–100%.
+
 ## Estructura
 
 ```
@@ -22,8 +41,10 @@ Source/
   PluginProcessor.{h,cpp}          Procesado, cadena, estado, presets
   PluginEditor.{h,cpp}             Interfaz principal
   Presets.{h,cpp}                  Presets de fábrica
-  ui/PedalPanel.h                  Componente de cada pedal
+  Mapping.h                        Conversión 0–100% -> unidades DSP
   dsp/Overdrive.h  dsp/Chorus.h  dsp/Delay.h  dsp/Reverb.h
+  ui/StompLookAndFeel.h            Knobs, colores y paleta
+  ui/PedalPanel.h                  Pedal: caja, LCD, knobs, footswitch
 .github/workflows/build-windows.yml  Compilación en Windows + artifact (+ Release en tags v*)
 ```
 
@@ -40,8 +61,8 @@ El bundle queda en `build/STOMIX_artefacts/Release/VST3/STOMIX Alpha.vst3`. Copi
 
 ## CI / Releases
 
-- Cada `push` a `main` y cada Pull Request compila el VST3 en `windows-2022`, ejecuta el test de ida y vuelta de estado (`STOMIX_StateTest`) y sube el bundle como artifact de GitHub Actions llamado `STOMIX-Alpha-windows-x64`.
-- Un tag `vX.Y.Z` además publica una **Release** (pre-release) con `STOMIX-Alpha-windows-x64.zip`.
+- Cada `push` a `main` y cada Pull Request compila el VST3 en `windows-2022`, ejecuta el test de ida y vuelta de estado (`STOMIX_StateTest`) y sube el bundle como artifact de GitHub Actions llamado `STOMIX-Windows-VST3`.
+- Un tag `vX.Y.Z` además publica una **Release** (pre-release) con `STOMIX-Windows-VST3.zip`.
 
 ### Convención de entrega (no cambiar)
 
@@ -51,6 +72,7 @@ El bundle queda en `build/STOMIX_artefacts/Release/VST3/STOMIX Alpha.vst3`. Copi
 ## Notas de la Alpha
 
 - Sincronización a BPM: no implementada (no es obligatoria en esta versión).
+- Global Bypass: no implementado en esta versión.
 - Oversampling: no implementado en la saturación del overdrive; puede aparecer aliasing en agudos con DRIVE alto. Candidato para la siguiente versión.
 - Reverb: Freeverb no tiene controles de size y decay separados, así que SIZE y DECAY se combinan en su tamaño de sala (DECAY pesa más).
 - Los pedales desactivados no se procesan; al activarlos no hay fundido, por lo que puede oírse un pequeño salto.

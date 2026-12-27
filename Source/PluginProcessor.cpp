@@ -1,6 +1,9 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Mapping.h"
 #include "Presets.h"
+
+// Parameter IDs are unchanged from Alpha 0.1, so host automation lanes keep their targets.
 
 //==============================================================================
 StomixAudioProcessor::StomixAudioProcessor()
@@ -46,7 +49,7 @@ void StomixAudioProcessor::prepareToPlay (double sampleRate, int)
     delay.prepare (sampleRate);
     reverb.prepare (sampleRate);
 
-    lastMasterGain = juce::Decibels::decibelsToGain (pMasterLevel->load());
+    lastMasterGain = stomix::map::levelGain (pMasterLevel->load());
 }
 
 void StomixAudioProcessor::releaseResources()
@@ -71,6 +74,7 @@ void StomixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 {
     juce::ScopedNoDenormals noDenormals;
 
+    namespace m = stomix::map;
     const int numSamples = buffer.getNumSamples();
 
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
@@ -84,28 +88,35 @@ void StomixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         {
             case stomix::PedalType::Overdrive:
                 if (isOn (pOvEnabled))
-                    overdrive.process (buffer, { pOvDrive->load(), pOvTone->load(), pOvLevel->load() });
+                    overdrive.process (buffer, { m::overdriveDrive (pOvDrive->load()),
+                                                 pOvTone->load(),
+                                                 m::levelDb (pOvLevel->load()) });
                 break;
 
             case stomix::PedalType::Chorus:
                 if (isOn (pChEnabled))
-                    chorus.process (buffer, { pChRate->load(), pChDepth->load(), pChMix->load() });
+                    chorus.process (buffer, { m::chorusRateHz (pChRate->load()),
+                                              m::chorusDepth (pChDepth->load()),
+                                              pChMix->load() });
                 break;
 
             case stomix::PedalType::Delay:
                 if (isOn (pDlEnabled))
-                    delay.process (buffer, { pDlTime->load(), pDlFeedback->load(), pDlMix->load() });
+                    delay.process (buffer, { m::delayTimeMs (pDlTime->load()),
+                                             m::delayFeedback (pDlFeedback->load()),
+                                             pDlMix->load() });
                 break;
 
             case stomix::PedalType::Reverb:
                 if (isOn (pRvEnabled))
-                    reverb.process (buffer, { pRvSize->load(), pRvDecay->load(), pRvDamping->load(), pRvMix->load() });
+                    reverb.process (buffer, { pRvSize->load(), pRvDecay->load(),
+                                              pRvDamping->load(), pRvMix->load() });
                 break;
         }
     }
 
     // Master level, ramped across the block to avoid zipper noise.
-    const float targetGain = juce::Decibels::decibelsToGain (pMasterLevel->load());
+    const float targetGain = m::levelGain (pMasterLevel->load());
     buffer.applyGainRamp (0, numSamples, lastMasterGain, targetGain);
     lastMasterGain = targetGain;
 }
@@ -151,6 +162,7 @@ void StomixAudioProcessor::applyFactoryPreset (int index)
         return;
 
     // Start from defaults so a preset only has to name what it changes.
+    // Our percentage parameters have an identity range, so the normalised default is the percent value.
     for (auto* param : getParameters())
         param->setValueNotifyingHost (param->getDefaultValue());
 
@@ -161,10 +173,64 @@ void StomixAudioProcessor::applyFactoryPreset (int index)
     }
 }
 
+//==============================================================================
+// State handling
+
+std::unique_ptr<juce::XmlElement> StomixAudioProcessor::stateToXml()
+{
+    auto state = apvts.copyState();
+    state.setProperty ("stomixStateVersion", stomix::stateVersion, nullptr);
+    return std::unique_ptr<juce::XmlElement> (state.createXml());
+}
+
+bool StomixAudioProcessor::restoreFromXml (juce::XmlElement& xml)
+{
+    if (! xml.hasTagName (apvts.state.getType().toString()))
+        return false;
+
+    migrateLegacyState (xml);
+
+    const auto restored = juce::ValueTree::fromXml (xml);
+
+    if (! restored.isValid())
+        return false;
+
+    apvts.replaceState (restored);
+    return true;
+}
+
+void StomixAudioProcessor::migrateLegacyState (juce::XmlElement& xml)
+{
+    // States without a version, or with an older one, store internal units.
+    if (xml.getIntAttribute ("stomixStateVersion", 1) >= stomix::stateVersion)
+        return;
+
+    namespace m = stomix::map;
+    using namespace stomix::ParamIDs;
+
+    forEachXmlChildElementWithTagName (xml, param, "PARAM")
+    {
+        const auto id = param->getStringAttribute ("id");
+        const auto old = param->getDoubleAttribute ("value");
+        float converted = (float) old;
+
+        if      (id == overdriveDrive) converted = m::overdriveDriveInverse ((float) old);
+        else if (id == overdriveLevel) converted = m::levelPercentFromDb ((float) old);
+        else if (id == chorusRate)     converted = m::chorusRatePercentFromHz ((float) old);
+        else if (id == delayTime)      converted = m::delayTimePercentFromMs ((float) old);
+        else if (id == delayFeedback)  converted = m::delayFeedbackPercentFromValue ((float) old);
+        else if (id == masterLevel)    converted = m::levelPercentFromDb ((float) old);
+        else continue;                 // Booleans, chorus depth/mix, reverb and order: already 0..1 or unchanged.
+
+        param->setAttribute ("value", (double) juce::jlimit (0.0f, 1.0f, converted));
+    }
+
+    xml.setAttribute ("stomixStateVersion", stomix::stateVersion);
+}
+
 bool StomixAudioProcessor::savePresetToFile (const juce::File& file)
 {
-    const auto state = apvts.copyState();
-    std::unique_ptr<juce::XmlElement> xml (state.createXml());
+    const auto xml = stateToXml();
 
     if (xml == nullptr)
         return false;
@@ -177,18 +243,15 @@ bool StomixAudioProcessor::loadPresetFromFile (const juce::File& file)
     juce::XmlDocument document (file);
     std::unique_ptr<juce::XmlElement> xml (document.getDocumentElement());
 
-    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType().toString()))
+    if (xml == nullptr)
         return false;
 
-    apvts.replaceState (juce::ValueTree::fromXml (*xml));
-    return true;
+    return restoreFromXml (*xml);
 }
 
-//==============================================================================
 void StomixAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    const auto state = apvts.copyState();
-    std::unique_ptr<juce::XmlElement> xml (state.createXml());
+    const auto xml = stateToXml();
 
     if (xml == nullptr)
         return;
@@ -203,13 +266,8 @@ void StomixAudioProcessor::setStateInformation (const void* data, int sizeInByte
 
     std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
 
-    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType().toString()))
-        return;
-
-    const auto restored = juce::ValueTree::fromXml (*xml);
-
-    if (restored.isValid())
-        apvts.replaceState (restored);
+    if (xml != nullptr)
+        restoreFromXml (*xml);
 }
 
 //==============================================================================

@@ -58,6 +58,12 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
 private:
+    std::unique_ptr<juce::XmlElement> stateToXml();
+    bool restoreFromXml (juce::XmlElement& xml);
+
+    /** Converts a state saved by Alpha 0.1 (internal units) to the 0-100% scale. */
+    static void migrateLegacyState (juce::XmlElement& xml);
+
     static bool isOn (const std::atomic<float>* p) noexcept { return p->load() >= 0.5f; }
 
     std::atomic<float>* pOvEnabled  = nullptr;
