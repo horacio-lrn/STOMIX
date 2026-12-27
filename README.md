@@ -43,8 +43,11 @@ Source/
   Presets.{h,cpp}                  Presets de fábrica
   Mapping.h                        Conversión 0–100% -> unidades DSP
   dsp/Overdrive.h  dsp/Chorus.h  dsp/Delay.h  dsp/Reverb.h
-  ui/StompLookAndFeel.h            Knobs, colores y paleta
-  ui/PedalPanel.h                  Pedal: caja, LCD, knobs, footswitch
+  ui/PedalTheme.h                  Identidad de cada pedal (color, textura, LED)
+  ui/Textures.h                    Texturas procedurales (generadas una vez, en mosaico)
+  ui/StompLookAndFeel.h            Knobs con escala, fader, botones y combo
+  ui/PedalComponents.h             Footswitch, LED y display LCD
+  ui/PedalPanel.h                  Pedal completo: caja, tornillos, knobs, LCD, footswitch
 .github/workflows/build-windows.yml  Compilación en Windows + artifact (+ Release en tags v*)
 ```
 
