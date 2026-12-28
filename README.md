@@ -119,3 +119,23 @@ El bundle queda en `build/STOMIX_artefacts/Release/VST3/STOMIX Alpha.vst3`. Copi
 - Los pedales desactivados no se procesan; al activarlos o desactivarlos hay un fundido de 30 ms.
 - Solo se admiten buses estéreo.
 - La pedalera se ve con scroll horizontal cuando la ventana es estrecha; el ancho mínimo de cada pedal es de 200 px.
+
+## Hoja de ruta (pendiente)
+
+Plan aprobado el 28/12: ampliar de 12 a 22 pedales en fases, publicando en `main` solo lo que pasa el CI.
+
+- [x] Global Bypass (botón en el pie, crossfade de 30 ms; el Master sigue aplicándose).
+- [ ] Medidores de entrada y salida.
+- [ ] Pedales nuevos: Vibrato, Ring Modulator, Auto Wah, EQ, Rotary, Reverse Delay, Pitch Shifter, Harmonizer, Granular, Glitch / Stutter.
+- [ ] Sincronización con el tempo del host (Reverse Delay y Glitch).
+- [ ] Cadena de 22 slots con migración de estados antiguos.
+- [ ] Optimización, consumo de CPU y revisión final.
+- [ ] **Navegador de pedales, categorías y búsqueda: después de tener los 22 pedales funcionando.** Pedido explícito del usuario, no olvidar.
+
+Pruebas en FL Studio y escucha de audio: las hace el usuario.
+
+## Decisiones técnicas
+
+- **Pitch Shifter:** vocoder de fase con bloqueo de fase (STFT de 2048 muestras, solape del 75 %). Sin librerías externas. Añadirá latencia, que hay que declarar al host.
+- **Harmonizer:** detección de tono monofónica (YIN) y tres voces generadas con el mismo motor de Pitch Shifter. No se promete polifonía.
+- **Global Bypass:** con el bypass activo la cadena no se procesa. El Master sigue aplicándose a la entrada.

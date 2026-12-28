@@ -612,6 +612,45 @@ int main()
         check (MasterFader::readout (MasterFader::valueFromDb (-6.0f)) == "-6.0 dB", "dB values round-trip through the fader");
     }
 
+    // 25. Global Bypass: off by default; when on, the output is the input times the master gain;
+    //     when released, the processing comes back.
+    {
+        const double sr = 48000.0;
+        check (processor.apvts.getParameter (globalBypass)->getDefaultValue() < 0.5,
+               "global bypass is off by default");
+
+        restoreChainOrder (processor);
+        disableAll (processor);
+        setEffect (processor, 0, true, 0.9f);           // overdrive on, so there is something to bypass
+        setParam (processor, globalBypass, 1.0f);
+        processor.prepareToPlay (sr, 512);              // starts fully bypassed, no crossfade needed
+
+        const auto bypassed = renderSine (processor, sr, 20, 512);
+        const float gain = m::levelGain (getParam (processor, masterLevel));
+
+        bool exact = true;
+        for (int n = 0; n < 512; ++n)
+        {
+            const auto index = (double) (19 * 512 + n);
+            const float dry = 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 220.0 * index / sr);
+            if (std::abs (bypassed.getSample (0, n) - dry * gain) > 1.0e-4f)
+                exact = false;
+        }
+        check (exact, "global bypass: output equals input times master gain");
+
+        setParam (processor, globalBypass, 0.0f);
+        const auto active = renderSine (processor, sr, 20, 512);
+
+        float maxDiff = 0.0f;
+        for (int n = 0; n < 512; ++n)
+        {
+            const auto index = (double) (19 * 512 + n);
+            const float dry = 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 220.0 * index / sr);
+            maxDiff = juce::jmax (maxDiff, std::abs (active.getSample (0, n) - dry * gain));
+        }
+        check (maxDiff > 0.01f, "global bypass released: processing returns");
+    }
+
     std::printf ("\n%s (%d failure(s))\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

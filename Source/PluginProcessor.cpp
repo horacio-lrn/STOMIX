@@ -35,6 +35,7 @@ StomixAudioProcessor::StomixAudioProcessor()
     }
 
     pMasterLevel = apvts.getRawParameterValue (stomix::ParamIDs::masterLevel);
+    pGlobalBypass = apvts.getRawParameterValue (stomix::ParamIDs::globalBypass);
 
     for (int slot = 0; slot < stomix::numPedals; ++slot)
         pOrder[(size_t) slot] = apvts.getRawParameterValue (stomix::orderParamId (slot));
@@ -64,6 +65,10 @@ void StomixAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     }
 
     dryScratch.setSize (2, juce::jmax (minScratchSamples, samplesPerBlock), false, false, true);
+    bypassDry.setSize (2, juce::jmax (minScratchSamples, samplesPerBlock), false, false, true);
+
+    globalWet.reset (sampleRate, fadeSeconds);
+    globalWet.setCurrentAndTargetValue (isOn (pGlobalBypass) ? 0.0f : 1.0f);
 
     lastMasterGain = stomix::map::levelGain (pMasterLevel->load());
 }
@@ -104,10 +109,37 @@ void StomixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
         buffer.clear (ch, 0, numSamples);
 
-    const auto order = getChainOrder();
+    // Global Bypass: 30 ms crossfade between the input and the processed signal.
+    // When fully bypassed the chain is skipped; the master gain below still applies.
+    globalWet.setTargetValue (isOn (pGlobalBypass) ? 0.0f : 1.0f);
 
-    for (int slot = 0; slot < stomix::numPedals; ++slot)
-        processEffect (order[(size_t) slot], buffer);
+    const bool fullyBypassed = ! globalWet.isSmoothing() && globalWet.getCurrentValue() <= 0.0f;
+
+    if (! fullyBypassed)
+    {
+        const bool crossfading = globalWet.isSmoothing();
+
+        if (crossfading)
+            for (int ch = 0; ch < 2; ++ch)
+                bypassDry.copyFrom (ch, 0, buffer, ch, 0, numSamples);
+
+        const auto order = getChainOrder();
+
+        for (int slot = 0; slot < stomix::numPedals; ++slot)
+            processEffect (order[(size_t) slot], buffer);
+
+        if (crossfading)
+        {
+            for (int n = 0; n < numSamples; ++n)
+            {
+                const float wet = globalWet.getNextValue();
+
+                for (int ch = 0; ch < 2; ++ch)
+                    buffer.setSample (ch, n, bypassDry.getSample (ch, n) * (1.0f - wet)
+                                             + buffer.getSample (ch, n) * wet);
+            }
+        }
+    }
 
     // Master level, ramped across the block to avoid zipper noise.
     const float targetGain = m::levelGain (pMasterLevel->load());

@@ -40,6 +40,7 @@ namespace stomix
         inline constexpr const char* reverbMix        = "rv_mix";
 
         inline constexpr const char* masterLevel      = "master_level";
+        inline constexpr const char* globalBypass     = "global_bypass";
     }
 
     /** Identifier of the chain-order parameter for a given slot (0..numPedals-1). */
@@ -68,6 +69,7 @@ namespace stomix
     {
         std::vector<juce::String> ids;
         ids.push_back (ParamIDs::masterLevel);
+        ids.push_back (ParamIDs::globalBypass);
 
         for (const auto& effect : effectTable())
         {
@@ -103,6 +105,7 @@ namespace stomix
         };
 
         addPercent (ParamIDs::masterLevel, "Master Level", 70.7107f); // 0 dB
+        addBool (ParamIDs::globalBypass, "Global Bypass");
 
         for (const auto& effect : effectTable())
         {

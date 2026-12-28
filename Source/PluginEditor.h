@@ -62,6 +62,8 @@ private:
     juce::Label masterLabel;
     stomix::ui::MasterFader masterSlider;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterAttachment;
+    juce::TextButton globalBypassButton;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> globalBypassAttachment;
 
     juce::ComboBox presetBox;
     juce::TextButton savePresetButton;

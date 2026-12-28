@@ -61,6 +61,14 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
     masterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         apvts, stomix::ParamIDs::masterLevel, masterSlider);
 
+    globalBypassButton.setButtonText ("GLOBAL BYPASS");
+    globalBypassButton.setClickingTogglesState (true);
+    globalBypassButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb83a2e));
+    globalBypassButton.setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+    addAndMakeVisible (globalBypassButton);
+    globalBypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        apvts, stomix::ParamIDs::globalBypass, globalBypassButton);
+
     const auto& presets = stomix::getFactoryPresets();
     presetBox.setTextWhenNothingSelected ("Factory presets");
     for (int i = 0; i < (int) presets.size(); ++i)
@@ -218,10 +226,12 @@ void StomixAudioProcessorEditor::resized()
     const int fgap = juce::roundToInt (fw * 0.012f);
 
     masterLabel.setBounds (footer.removeFromLeft (juce::roundToInt (fw * 0.09f)));
-    masterSlider.setBounds (footer.removeFromLeft (juce::roundToInt (fw * 0.34f)));
+    masterSlider.setBounds (footer.removeFromLeft (juce::roundToInt (fw * 0.26f)));
+    globalBypassButton.setBounds (footer.removeFromLeft (juce::roundToInt (fw * 0.14f))
+                                      .reduced (0, juce::roundToInt (fh * 0.2f)));
     footer.removeFromLeft (fgap * 3);
 
-    presetBox.setBounds (footer.removeFromLeft (juce::roundToInt (fw * 0.22f)).reduced (0, juce::roundToInt (fh * 0.2f)));
+    presetBox.setBounds (footer.removeFromLeft (juce::roundToInt (fw * 0.18f)).reduced (0, juce::roundToInt (fh * 0.2f)));
     footer.removeFromLeft (fgap);
     savePresetButton.setBounds (footer.removeFromLeft (juce::roundToInt (fw * 0.13f)).reduced (0, juce::roundToInt (fh * 0.2f)));
     footer.removeFromLeft (fgap);

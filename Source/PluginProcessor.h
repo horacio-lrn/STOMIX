@@ -100,6 +100,7 @@ private:
     std::array<std::array<std::atomic<float>*, maxParamsPerEffect>, stomix::numPedals> pParams {};
 
     std::atomic<float>* pMasterLevel = nullptr;
+    std::atomic<float>* pGlobalBypass = nullptr;
     std::array<std::atomic<float>*, stomix::numPedals> pOrder {};
 
     stomix::dsp::Overdrive     overdrive;
@@ -117,6 +118,10 @@ private:
 
     std::array<juce::SmoothedValue<float>, stomix::numPedals> fades;
     juce::AudioBuffer<float> dryScratch;
+
+    // Global Bypass: copy of the input, and the wet/dry crossfade (1 = processed).
+    juce::AudioBuffer<float> bypassDry;
+    juce::SmoothedValue<float> globalWet { 1.0f };
 
     float lastMasterGain = 1.0f;
 
