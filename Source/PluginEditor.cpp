@@ -57,14 +57,6 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
     masterLabel.setColour (juce::Label::textColourId, ui::colours::silkscreen);
     addAndMakeVisible (masterLabel);
 
-    masterSlider.setSliderStyle (juce::Slider::LinearHorizontal);
-    masterSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 22);
-    masterSlider.setColour (juce::Slider::trackColourId, ui::colours::chrome);
-    masterSlider.textFromValueFunction = [] (double value) { return ui::percentText (value); };
-    masterSlider.valueFromTextFunction = [] (const juce::String& text)
-    {
-        return juce::jlimit (0.0, 1.0, text.retainCharacters ("0123456789.-").getDoubleValue() / 100.0);
-    };
     addAndMakeVisible (masterSlider);
     masterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         apvts, stomix::ParamIDs::masterLevel, masterSlider);

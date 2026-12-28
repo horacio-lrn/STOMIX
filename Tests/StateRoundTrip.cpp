@@ -12,6 +12,7 @@
 #include "Parameters.h"
 #include "Presets.h"
 #include "PluginProcessor.h"
+#include "ui/MasterFader.h"
 
 namespace
 {
@@ -597,6 +598,18 @@ int main()
         check (! processor.moveEffectToSlot (4, 12), "moving outside the chain does nothing");
 
         restoreChainOrder (processor);
+    }
+
+    // 24. The master fader: default is 0 dB, and the readout is in dB.
+    {
+        using stomix::ui::MasterFader;
+        const double defaultMaster = processor.apvts.getParameter (masterLevel)->getDefaultValue();
+
+        check (nearly (m::levelDb ((float) defaultMaster), 0.0f, 0.05f), "master default is 0 dB");
+        check (MasterFader::readout (defaultMaster) == "+0.0 dB", "master readout starts at +0.0 dB");
+        check (MasterFader::readout (1.0) == "+6.0 dB", "master readout at the top is +6.0 dB");
+        check (MasterFader::readout (0.0) == "-INF dB", "master readout at the bottom is -INF dB");
+        check (MasterFader::readout (MasterFader::valueFromDb (-6.0f)) == "-6.0 dB", "dB values round-trip through the fader");
     }
 
     std::printf ("\n%s (%d failure(s))\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);

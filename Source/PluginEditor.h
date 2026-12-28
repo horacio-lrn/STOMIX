@@ -7,6 +7,7 @@
 
 #include "PluginProcessor.h"
 #include "ui/PedalEditorView.h"
+#include "ui/MasterFader.h"
 #include "ui/PedalboardView.h"
 #include "ui/StompLookAndFeel.h"
 #include "ui/Textures.h"
@@ -59,7 +60,7 @@ private:
     juce::Rectangle<int> footerArea;
 
     juce::Label masterLabel;
-    juce::Slider masterSlider;
+    stomix::ui::MasterFader masterSlider;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterAttachment;
 
     juce::ComboBox presetBox;

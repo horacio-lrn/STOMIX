@@ -102,7 +102,7 @@ namespace stomix
                 juce::ParameterID { id, stateVersion }, name, false));
         };
 
-        addPercent (ParamIDs::masterLevel, "Master Level", 71.0f);
+        addPercent (ParamIDs::masterLevel, "Master Level", 70.7107f); // 0 dB
 
         for (const auto& effect : effectTable())
         {
