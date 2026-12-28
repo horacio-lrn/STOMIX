@@ -651,6 +651,28 @@ int main()
         check (maxDiff > 0.01f, "global bypass released: processing returns");
     }
 
+    // 26. Meters: the input peak follows the signal, and the output peak includes the master gain.
+    {
+        const double sr = 48000.0;
+        restoreChainOrder (processor);
+        disableAll (processor);
+        setParam (processor, globalBypass, 0.0f);
+        setParam (processor, masterLevel, 0.71f);      // about 0 dB
+        processor.prepareToPlay (sr, 512);
+
+        for (int slot = 0; slot < stomix::Meters::numSlots; ++slot)
+            processor.meters.take (slot);               // clear anything left from earlier tests
+
+        renderSine (processor, sr, 20, 512);            // sine with a peak of 0.5
+
+        const float inPeak = processor.meters.take (0);
+        const float outPeak = processor.meters.take (2);
+        const float gain = m::levelGain (getParam (processor, masterLevel));
+
+        check (nearly (inPeak, 0.5f, 0.01f), "meters: input peak follows the signal");
+        check (nearly (outPeak, 0.5f * gain, 0.01f), "meters: output peak includes the master gain");
+    }
+
     std::printf ("\n%s (%d failure(s))\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

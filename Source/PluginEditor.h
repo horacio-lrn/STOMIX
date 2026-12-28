@@ -8,6 +8,7 @@
 #include "PluginProcessor.h"
 #include "ui/PedalEditorView.h"
 #include "ui/MasterFader.h"
+#include "ui/LevelMeters.h"
 #include "ui/PedalboardView.h"
 #include "ui/StompLookAndFeel.h"
 #include "ui/Textures.h"
@@ -55,6 +56,8 @@ private:
     int currentTab = 0;
 
     juce::Rectangle<int> headerArea;
+    juce::Rectangle<int> meterArea;
+    stomix::ui::LevelMeters levelMeters;
     juce::Rectangle<int> tabArea;
     juce::Rectangle<int> contentArea;
     juce::Rectangle<int> footerArea;

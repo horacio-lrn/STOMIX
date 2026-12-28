@@ -109,6 +109,9 @@ void StomixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
         buffer.clear (ch, 0, numSamples);
 
+    for (int ch = 0; ch < 2; ++ch)
+        meters.offer (ch, buffer.getMagnitude (ch, 0, numSamples));
+
     // Global Bypass: 30 ms crossfade between the input and the processed signal.
     // When fully bypassed the chain is skipped; the master gain below still applies.
     globalWet.setTargetValue (isOn (pGlobalBypass) ? 0.0f : 1.0f);
@@ -145,6 +148,9 @@ void StomixAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const float targetGain = m::levelGain (pMasterLevel->load());
     buffer.applyGainRamp (0, numSamples, lastMasterGain, targetGain);
     lastMasterGain = targetGain;
+
+    for (int ch = 0; ch < 2; ++ch)
+        meters.offer (2 + ch, buffer.getMagnitude (ch, 0, numSamples));
 }
 
 void StomixAudioProcessor::processEffect (int effect, juce::AudioBuffer<float>& buffer)

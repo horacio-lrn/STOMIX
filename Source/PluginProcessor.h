@@ -6,6 +6,7 @@
 #include <atomic>
 
 #include "Effects.h"
+#include "Metering.h"
 #include "Parameters.h"
 #include "dsp/Bitcrusher.h"
 #include "dsp/Chorus.h"
@@ -74,6 +75,9 @@ public:
     bool loadPresetFromFile (const juce::File& file);
 
     juce::AudioProcessorValueTreeState apvts;
+
+    /** Input and output peaks for the header meters. */
+    stomix::Meters meters;
 
 private:
     static constexpr int maxParamsPerEffect = 6;

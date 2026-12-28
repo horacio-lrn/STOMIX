@@ -93,6 +93,8 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
         apvts.addParameterListener (stomix::orderParamId (slot), this);
 
     // Keeps the LEDs, bypass dimming and LCD readouts in step with automation and presets.
+    addAndMakeVisible (levelMeters);
+
     startTimerHz (30);
 
     showTab (0);
@@ -175,7 +177,7 @@ void StomixAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setColour (ui::colours::ink.withAlpha (0.75f));
     g.setFont (juce::Font (juce::FontOptions (plate.getHeight() * 0.22f).withStyle ("Bold")));
-    g.drawText ("ALPHA  -  MULTI-FX PEDALBOARD", headerArea.reduced (headerArea.getWidth() / 14, 0),
+    g.drawText ("ALPHA  -  MULTI-FX PEDALBOARD", headerArea.reduced (headerArea.getWidth() / 14, 0).withRight (meterArea.getX() - 8),
                 juce::Justification::centredRight, true);
 
     // Content area: a slightly deeper panel the pedals sit on.
@@ -198,6 +200,12 @@ void StomixAudioProcessorEditor::resized()
     auto area = bounds.reduced (juce::roundToInt (w * 0.03f), juce::roundToInt (h * 0.025f));
 
     headerArea = area.removeFromTop (juce::roundToInt (h * 0.10f));
+
+    // Meters sit at the right end of the header; the plate itself is unchanged.
+    const int meterW = juce::roundToInt (headerArea.getWidth() * 0.26f);
+    meterArea = headerArea.withLeft (headerArea.getRight() - meterW)
+                          .reduced (headerArea.getHeight() / 8, headerArea.getHeight() / 5);
+    levelMeters.setBounds (meterArea);
     area.removeFromTop (juce::roundToInt (h * 0.015f));
 
     tabArea = area.removeFromTop (juce::roundToInt (h * 0.055f));
@@ -255,6 +263,7 @@ void StomixAudioProcessorEditor::timerCallback()
 {
     pedalboard.refresh();
     editorView.refresh();
+    levelMeters.update (processorRef.meters);
 }
 
 void StomixAudioProcessorEditor::openEditor (int effect)
