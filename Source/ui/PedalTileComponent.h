@@ -75,6 +75,9 @@ namespace stomix::ui
         /** Called by the grid when a dragged tile is released. The point is in grid coordinates. */
         std::function<void (juce::Point<int>)> onDropped;
 
+        /** Called while the tile is dragged, with the tile's centre in grid coordinates. */
+        std::function<void (juce::Point<int>)> onDragging;
+
         // A short click selects the pedal. A drag of a few pixels or more moves the tile instead.
         void mouseDown (const juce::MouseEvent& event) override
         {
@@ -91,6 +94,8 @@ namespace stomix::ui
             const auto pointer = event.getEventRelativeTo (getParentComponent()).getPosition();
             setTopLeftPosition (pointer - pressOffset);
             toFront (false);
+            if (onDragging)
+                onDragging (getBounds().getCentre());
         }
 
         void mouseUp (const juce::MouseEvent& event) override
@@ -99,7 +104,7 @@ namespace stomix::ui
             {
                 dragging = false;
                 if (onDropped)
-                    onDropped (event.getEventRelativeTo (getParentComponent()).getPosition());
+                    onDropped (getBounds().getCentre());
             }
             else if (onSelected)
             {
