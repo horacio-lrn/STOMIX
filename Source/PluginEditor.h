@@ -34,8 +34,6 @@ private:
     /** 0 = PEDALBOARD, 1 = EDITOR. Changes only visibility, never any parameter. */
     void showTab (int tab);
 
-    void movePedal (int effectIndex, int direction);
-    void setOrderParameter (int slot, int value);
     void openPresetChooser (bool saving);
 
     StomixAudioProcessor& processorRef;

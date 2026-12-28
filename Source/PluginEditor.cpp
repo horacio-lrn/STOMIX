@@ -26,8 +26,10 @@ StomixAudioProcessorEditor::StomixAudioProcessorEditor (StomixAudioProcessor& p)
       apvts (p.apvts),
       boardTexture (ui::textures::grain (256, 7)),
       plateTexture (ui::textures::brushed (256, 99)),
-      pedalboard (apvts, [this] (int effect) { openEditor (effect); }),
-      editorView (apvts, [this] (int effect, int direction) { movePedal (effect, direction); })
+      pedalboard (apvts,
+                  [this] (int effect) { openEditor (effect); },
+                  [this] (int effect, int slot) { processorRef.moveEffectToSlot (effect, slot); }),
+      editorView (apvts, [this] (int effect, int direction) { processorRef.moveEffectToSlot (effect, processorRef.chainSlotOf (effect) + direction); })
 {
     setLookAndFeel (&lookAndFeel);
 
@@ -271,32 +273,6 @@ void StomixAudioProcessorEditor::showTab (int tab)
 
     // The grid highlights whichever pedal the editor is showing.
     pedalboard.setSelected (editorView.currentEffect());
-}
-
-void StomixAudioProcessorEditor::movePedal (int effectIndex, int direction)
-{
-    auto order = processorRef.getChainOrder();
-
-    const auto found = std::find (order.begin(), order.end(), effectIndex);
-    if (found == order.end())
-        return;
-
-    const int from = (int) std::distance (order.begin(), found);
-    const int to   = from + direction;
-
-    if (to < 0 || to >= stomix::numPedals)
-        return;
-
-    std::swap (order[(size_t) from], order[(size_t) to]);
-
-    for (int slot = 0; slot < stomix::numPedals; ++slot)
-        setOrderParameter (slot, order[(size_t) slot]);
-}
-
-void StomixAudioProcessorEditor::setOrderParameter (int slot, int value)
-{
-    if (auto* param = apvts.getParameter (stomix::orderParamId (slot)))
-        param->setValueNotifyingHost (param->convertTo0to1 ((float) value));
 }
 
 void StomixAudioProcessorEditor::openPresetChooser (bool saving)

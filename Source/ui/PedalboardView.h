@@ -20,9 +20,13 @@ namespace stomix::ui
     {
     public:
         using SelectFn = std::function<void (int effect)>;
+        /** Called when a tile is dropped on another: the effect moves to that tile's chain position. */
+        using ReorderFn = std::function<void (int effect, int toSlot)>;
 
-        PedalboardView (juce::AudioProcessorValueTreeState& state, SelectFn onSelect)
+        PedalboardView (juce::AudioProcessorValueTreeState& state, SelectFn onSelect, ReorderFn onReorder)
         {
+            reorderFn = std::move (onReorder);
+
             const auto& table = stomix::effectTable();
 
             for (int e = 0; e < stomix::numPedals; ++e)
@@ -33,6 +37,7 @@ namespace stomix::ui
                     state, themes::forEffect ((stomix::EffectType) e), desc.enabledId, desc.name);
 
                 tile->onSelected = [onSelect, e] { if (onSelect) onSelect (e); };
+                tile->onDropped = [this, e] (juce::Point<int> pointer) { handleDrop (e, pointer); };
                 addAndMakeVisible (*tile);
                 tiles[(size_t) e] = std::move (tile);
             }
@@ -49,6 +54,9 @@ namespace stomix::ui
         {
             for (int slot = 0; slot < stomix::numPedals; ++slot)
                 tiles[(size_t) order[(size_t) slot]]->setChainPosition (slot + 1);
+
+            for (int slot = 0; slot < stomix::numPedals; ++slot)
+                chainSlot[(size_t) order[(size_t) slot]] = slot;
         }
 
         void refresh()
@@ -78,6 +86,27 @@ namespace stomix::ui
 
     private:
         std::array<std::unique_ptr<PedalTileComponent>, stomix::numPedals> tiles;
+        std::array<int, stomix::numPedals> chainSlot {};
+        ReorderFn reorderFn;
+
+        /** A tile was dropped at pointer: find the tile underneath and take its chain position. */
+        void handleDrop (int effect, juce::Point<int> pointer)
+        {
+            for (int other = 0; other < stomix::numPedals; ++other)
+            {
+                if (other == effect)
+                    continue;
+
+                if (tiles[(size_t) other]->getBounds().contains (pointer))
+                {
+                    if (reorderFn)
+                        reorderFn (effect, chainSlot[(size_t) other]);
+                    break;
+                }
+            }
+
+            resized(); // snap the dragged tile back into the grid
+        }
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PedalboardView)
     };

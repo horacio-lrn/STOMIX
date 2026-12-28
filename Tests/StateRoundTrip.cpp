@@ -579,6 +579,26 @@ int main()
                "grid order matches the brief (first row and last tile)");
     }
 
+    // 23. Moving an effect in the chain: it lands on the new slot and the others keep their order.
+    {
+        restoreChainOrder (processor);
+
+        check (processor.moveEffectToSlot (4, 0), "moving distortion to the front reports a change");
+        auto o = processor.getChainOrder();
+        check (o[0] == 4 && o[1] == 0 && o[2] == 1 && o[3] == 2 && o[4] == 3 && o[5] == 5,
+               "moved effect lands on its slot and the others shift by one");
+
+        check (processor.moveEffectToSlot (4, 11), "moving it to the end reports a change");
+        o = processor.getChainOrder();
+        check (o[11] == 4 && o[0] == 0 && o[10] == 11 && processor.chainSlotOf (4) == 11,
+               "moving back to the end restores the other effects' order");
+
+        check (! processor.moveEffectToSlot (4, 11), "moving to the same slot does nothing");
+        check (! processor.moveEffectToSlot (4, 12), "moving outside the chain does nothing");
+
+        restoreChainOrder (processor);
+    }
+
     std::printf ("\n%s (%d failure(s))\n", failures == 0 ? "ALL PASSED" : "FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

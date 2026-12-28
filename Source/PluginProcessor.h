@@ -57,6 +57,15 @@ public:
     /** Returns a validated chain order (a permutation of 0..numPedals-1). Falls back to identity otherwise. */
     stomix::ChainOrder getChainOrder() const;
 
+    /** The chain position (0..numPedals-1) of an effect. */
+    int chainSlotOf (int effect) const;
+
+    /**
+        Moves an effect to a chain position. The effects between the two positions shift
+        by one to make room. Returns true if the order changed.
+    */
+    bool moveEffectToSlot (int effect, int toSlot);
+
     /** Applies one of the built-in factory presets (index into stomix::getFactoryPresets()). */
     void applyFactoryPreset (int index);
 

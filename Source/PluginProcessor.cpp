@@ -3,6 +3,8 @@
 #include "Mapping.h"
 #include "Presets.h"
 
+#include <algorithm>
+
 // Parameter IDs are unchanged from earlier versions, so host automation lanes keep their targets.
 
 namespace
@@ -256,6 +258,41 @@ stomix::ChainOrder StomixAudioProcessor::getChainOrder() const
             order[(size_t) slot] = slot;
 
     return order;
+}
+
+int StomixAudioProcessor::chainSlotOf (int effect) const
+{
+    const auto order = getChainOrder();
+
+    for (int slot = 0; slot < stomix::numPedals; ++slot)
+        if (order[(size_t) slot] == effect)
+            return slot;
+
+    return -1;
+}
+
+bool StomixAudioProcessor::moveEffectToSlot (int effect, int toSlot)
+{
+    auto order = getChainOrder();
+    const int fromSlot = chainSlotOf (effect);
+
+    if (fromSlot < 0 || toSlot < 0 || toSlot >= stomix::numPedals || fromSlot == toSlot)
+        return false;
+
+    // Rotating the block between the two positions puts the moved effect on toSlot
+    // and shifts the others by one place.
+    if (fromSlot < toSlot)
+        std::rotate (order.begin() + fromSlot, order.begin() + fromSlot + 1, order.begin() + toSlot + 1);
+    else
+        std::rotate (order.begin() + toSlot, order.begin() + fromSlot, order.begin() + fromSlot + 1);
+
+    for (int slot = 0; slot < stomix::numPedals; ++slot)
+    {
+        if (auto* param = apvts.getParameter (stomix::orderParamId (slot)))
+            param->setValueNotifyingHost (param->convertTo0to1 ((float) order[(size_t) slot]));
+    }
+
+    return true;
 }
 
 void StomixAudioProcessor::applyFactoryPreset (int index)

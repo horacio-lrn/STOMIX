@@ -72,10 +72,39 @@ namespace stomix::ui
             }
         }
 
-        void mouseDown (const juce::MouseEvent&) override
+        /** Called by the grid when a dragged tile is released. The point is in grid coordinates. */
+        std::function<void (juce::Point<int>)> onDropped;
+
+        // A short click selects the pedal. A drag of a few pixels or more moves the tile instead.
+        void mouseDown (const juce::MouseEvent& event) override
         {
-            if (onSelected)
+            pressOffset = event.getPosition();
+            dragging = false;
+        }
+
+        void mouseDrag (const juce::MouseEvent& event) override
+        {
+            if (! dragging && event.getDistanceFromDragStart() < 6)
+                return;
+
+            dragging = true;
+            const auto pointer = event.getEventRelativeTo (getParentComponent()).getPosition();
+            setTopLeftPosition (pointer - pressOffset);
+            toFront (false);
+        }
+
+        void mouseUp (const juce::MouseEvent& event) override
+        {
+            if (dragging)
+            {
+                dragging = false;
+                if (onDropped)
+                    onDropped (event.getEventRelativeTo (getParentComponent()).getPosition());
+            }
+            else if (onSelected)
+            {
                 onSelected();
+            }
         }
 
         void resized() override
@@ -173,6 +202,8 @@ namespace stomix::ui
         bool selected = false;
         bool lastOn = false;
         int chainPosition = 0;
+        bool dragging = false;
+        juce::Point<int> pressOffset;
 
         FootSwitch footSwitch;
         PedalLed led;
