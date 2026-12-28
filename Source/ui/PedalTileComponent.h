@@ -98,7 +98,7 @@ namespace stomix::ui
                 onDragging (getBounds().getCentre());
         }
 
-        void mouseUp (const juce::MouseEvent& event) override
+        void mouseUp (const juce::MouseEvent&) override
         {
             if (dragging)
             {
